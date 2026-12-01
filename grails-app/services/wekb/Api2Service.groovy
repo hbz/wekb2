@@ -755,7 +755,7 @@ class Api2Service {
                                         parentPublicationTitleId: 'tipp_parent_publication_title_id',
                                         precedingPublicationTitleId: 'tipp_preceding_publication_title_id',
                                         supersedingPublicationTitleId: 'tipp_superseding_publication_title_id',
-                                        note: 'tipp_note',
+                                        notes: 'tipp_note',
                                         fromKbartImport: 'tipp_from_kbart_import'
                                 ],
                                 coverageFields: [
