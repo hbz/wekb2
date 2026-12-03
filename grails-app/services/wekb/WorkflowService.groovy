@@ -248,7 +248,7 @@ class WorkflowService {
         } else if (!pkg) {
             result.error = "Unable to reference provided Package!"
         } else if (!pkg.nominalPlatform) {
-            result.error = "Please check the nominal Platform by the package! No nominal Platform set!"
+            result.error = "Please check the Platform by the package! No Platform set!"
         }else {
             result.error = "Please check the source for validity! Check URL. THIS FUNCTION NOT WORKING!!!!!!! "
         }
@@ -285,7 +285,7 @@ class WorkflowService {
         } else if (!pkg) {
             result.error = "Unable to reference provided Package!"
         } else if (!pkg.nominalPlatform) {
-            result.error = "Please check the nominal Platform by the package! No nominal Platform set!"
+            result.error = "Please check the Platform by the package! No Platform set!"
         }else {
             result.error = "Please check the source for validity! Check URL or FTP SERVER URL"
         }

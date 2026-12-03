@@ -203,7 +203,7 @@ class KbartProcessService {
 
         final Long pkgID = pkg.id
         final Long platformID = pkg.nominalPlatform?.id
-        if (!platformID) throw new IllegalArgumentException('Package has no nominal platform')
+        if (!platformID) throw new IllegalArgumentException('Package has no platform')
 
         final Long updateInfoID = updatePackageInfo.id
 

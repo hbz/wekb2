@@ -40,15 +40,6 @@
                                         config="${RCConstants.SOURCE_DATA_SUPPLY_METHOD}"/>
             </dd>
         </dl>
-        <dl>
-            <dt class="control-label">
-                <g:message code="kbartsource.defaultDataFormat"/>
-            </dt>
-            <dd>
-                <semui:xEditableRefData owner="${d}" field="defaultDataFormat"
-                                        config="${RCConstants.SOURCE_DATA_FORMAT}"/>
-            </dd>
-        </dl>
         %{--<dl>
             <dt class="control-label">
                 Responsible Party

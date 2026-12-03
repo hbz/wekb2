@@ -234,8 +234,8 @@ class ExportService {
 
     def exportPackageBatchImportTemplate(def outputStream) {
 
-        List titles = ["package_uuid", "package_name", "provider_uuid", "nominal_platform_uuid", "description", "description_url", "breakable", "content_type",
-                              "file", "open_access", "payment_type", "scope", "national_range", "regional_range", "free_trial", "free_trial_phase", "provider_product_id", "ddc", "source_default_supply_method", "source_url", "source_ftp_server_url", "source_ftp_directory", "source_ftp_file_name", "source_ftp_username", "source_ftp_password", "frequency", "automated_updates", "archiving_agency", "open_access_of_archiving_agency", "post_cancellation_access_of_archiving_agency", "publication_title", "publication_type", "title_id", "title_url"]
+        List titles = ["package_uuid", "package_name", "provider_uuid", "platform_uuid", "description", "description_url", "breakable", "content_type",
+                              "file", "open_access", "payment_type", "scope", "national_range", "regional_range", "free_trial", "free_trial_duration", "provider_product_id", "ddc", "source_default_supply_method", "source_url", "source_ftp_server_url", "source_ftp_directory", "source_ftp_file_name", "source_ftp_username", "source_ftp_password", "frequency", "automated_updates", "archiving_agency", "open_access_of_archiving_agency", "post_cancellation_access_of_archiving_agency", "publication_title", "publication_type", "title_id", "title_url"]
 
 
         XSSFWorkbook workbook = new XSSFWorkbook()
@@ -571,9 +571,9 @@ class ExportService {
     def exportPackages(def outputStream, def packages) {
 
         def export_date = dateFormatService.formatDate(new Date())
-        List<String> titleHeaders = ["package_uuid", "package_name", "provider_name", "provider_uuid", "nominal_platform_name",
-                                     "nominal_platform_uuid", "description", "description_url", "breakable", "content_type",
-                                     "file", "open_access", "payment_type", "scope", "national_range", "regional_range", "free_trial", "free_trial_phase", "provider_product_id", "ddc",
+        List<String> titleHeaders = ["package_uuid", "package_name", "provider_name", "provider_uuid", "platform_name",
+                                     "platform_uuid", "description", "description_url", "breakable", "content_type",
+                                     "file", "open_access", "payment_type", "scope", "national_range", "regional_range", "free_trial", "free_trial_duration", "provider_product_id", "ddc",
                                      "source_default_supply_method", "source_url", "source_ftp_server_url", "source_ftp_directory", "source_ftp_file_name", "source_ftp_username", "source_ftp_password",
                                      "frequency", "automated_updates",
                                      "archiving_agency", "open_access_of_archiving_agency", "post_cancellation_access_of_archiving_agency"]
@@ -647,8 +647,8 @@ class ExportService {
                     "package_name",
                     "provider_name",
                     "provider_uuid",
-                    "nominal_platform_name",
-                    "nominal_platform_uuid",
+                    "platform_name",
+                    "platform_uuid",
                     "description",
                     "description_url",
                     "breakable",
@@ -660,7 +660,7 @@ class ExportService {
                     "national_range",
                     "regional_range",
                     "free_trial",
-                    "free_trial_phase",
+                    "free_trial_duration",
                     "provider_product_id",
                     "ddc",
                     "source_default_supply_method",
@@ -1064,7 +1064,7 @@ class ExportService {
                 "package_uuid",
                 "package_name",
                 "provider_uuid",
-                "nominal_platform_uuid",
+                "platform_uuid",
                 "description",
                 "description_url",
                 "breakable",
@@ -1076,7 +1076,7 @@ class ExportService {
                 "national_range",
                 "regional_range",
                 "free_trial",
-                "free_trial_phase",
+                "free_trial_duration",
                 "provider_product_id",
                 "ddc",
                 "source_default_supply_method",

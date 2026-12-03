@@ -77,7 +77,7 @@
                         <g:link controller="resource" action="show"
                                 id="${d.pkg.nominalPlatform.getOID()}">${d.pkg.nominalPlatform.name}</g:link>
                     </g:if>
-                    <g:else>Automatic from Nominal Platform of Package</g:else>
+                    <g:else>Automatic from Platform of Package</g:else>
                 </g:else>
             </dd>
         </dl>

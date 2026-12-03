@@ -31,7 +31,7 @@
                                       params="${params}"/>
                 <semui:sortableColumn property="freeTrial" title="Free Trial"
                                       params="${params}"/>
-                <semui:sortableColumn property="freeTrialPhase" title="Free Trial Phase"
+                <semui:sortableColumn property="freeTrialPhase" title="Free Trial Duration"
                                       params="${params}"/>
 
                 <th>Action</th>

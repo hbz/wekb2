@@ -317,7 +317,9 @@ class CreateComponentService {
                         break
                     case "provider_uuid": colMap.provider_uuid = c
                         break
-                    case "nominal_platform_uuid": colMap.nominal_platform_uuid = c
+                    case "nominal_platform_uuid": colMap.platform_uuid = c
+                        break
+                    case "platform_uuid": colMap.platform_uuid = c
                         break
                     case "description": colMap.description = c
                         break
@@ -342,7 +344,9 @@ class CreateComponentService {
                         break
                     case "free_trial": colMap.free_trial = c
                         break
-                    case "free_trial_phase": colMap.free_trial_phase = c
+                    case "free_trial_phase": colMap.free_trial_duration = c
+                        break
+                    case "free_trial_duration": colMap.free_trial_duration = c
                         break
                     case "national_range": colMap.national_ranges = c
                         break
@@ -524,10 +528,10 @@ class CreateComponentService {
 
                         String providerUuid = getValue(cols, colMap.provider_uuid, formatter, evaluator)
 
-                        String platformUuid = getValue(cols, colMap.nominal_platform_uuid, formatter, evaluator)
+                        String platformUuid = getValue(cols, colMap.platform_uuid, formatter, evaluator)
 
                         if (!providerUuid || !platformUuid) {
-                            globalErrors << "The package with the name '${name}' could not be created, because provider_uuid or nominal_platform_uuid not set!"
+                            globalErrors << "The package with the name '${name}' could not be created, because provider_uuid or platform_uuid not set!"
                             name = null
 
                         } else {
@@ -542,7 +546,7 @@ class CreateComponentService {
                             Platform platform = Platform.findByUuid(platformUuid)
 
                             if (!platform) {
-                                globalErrors << "The package with the name '${name}' could not be created, because nominal_platform_uuid is wrong!"
+                                globalErrors << "The package with the name '${name}' could not be created, because platform_uuid is wrong!"
                                 name = null
                             }
                         }
@@ -575,7 +579,7 @@ class CreateComponentService {
                                 }
                             }
 
-                            String platformUuid = getValue(cols, colMap.nominal_platform_uuid, formatter, evaluator)
+                            String platformUuid = getValue(cols, colMap.platform_uuid, formatter, evaluator)
 
                             if (platformUuid) {
                                 Platform platform = Platform.findByUuid(platformUuid)
@@ -674,7 +678,7 @@ class CreateComponentService {
                                 }
                             }
 
-                            value = getValue(cols, colMap.free_trial_phase, formatter, evaluator)
+                            value = getValue(cols, colMap.free_trial_duration, formatter, evaluator)
 
                             if (value) {
                                 pkg.freeTrialPhase = value

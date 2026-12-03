@@ -151,7 +151,7 @@ class GlobalSearchTemplatesService {
                         qbeResults: [
                                 [heading: 'Name', property: 'name', sort: 'name', link: true, linkInfo: 'Link to Package'],
                                 [heading: 'Provider', property: 'provider.name', sort: 'provider.name', link: true, linkInfo: 'Link to Provider'],
-                                [heading: 'Nominal Platform', property: 'nominalPlatform.name', sort: 'nominalPlatform.name', link: true, linkInfo: 'Link to Nominal Platform'],
+                                [heading: 'Platform', property: 'nominalPlatform.name', sort: 'nominalPlatform.name', link: true, linkInfo: 'Link to Platform'],
                                 [heading: 'Last Updated', property: 'lastUpdated', sort: 'lastUpdated'],
                                 [heading: 'Last Run', property: 'kbartSource.lastRun', sort: 'kbartSourceLastRun'],
                                 [heading: 'Last Try', property: 'lastTryDate', sort: 'lastTryDate'],
@@ -1465,7 +1465,7 @@ class GlobalSearchTemplatesService {
                         qbeResults: [
                                 [heading: 'Name', property: 'name', sort: 'name', link: true, linkInfo: 'Link to Package'],
                                 [heading: 'Provider', property: 'provider.name', sort: 'provider.name', link: true, linkInfo: 'Link to Provider'],
-                                [heading: 'Nominal Platform', property: 'nominalPlatform.name', sort: 'nominalPlatform.name', link: true, linkInfo: 'Link to Nominal Platform'],
+                                [heading: 'Platform', property: 'nominalPlatform.name', sort: 'nominalPlatform.name', link: true, linkInfo: 'Link to Platform'],
                                 [heading: 'Content Type', property: 'contentType.value', sort: 'contentType'],
                                 [heading: 'Scope', property: 'scope', sort: 'scope'],
                                 [heading: 'Last Updated', property: 'lastUpdated', sort: 'lastUpdated'],
@@ -1733,7 +1733,7 @@ class GlobalSearchTemplatesService {
                         qbeResults: [
                                 [heading: 'Name', property: 'name', sort: 'name', link: true, linkInfo: 'Link to Package'],
                                 [heading: 'Provider', property: 'provider.name', sort: 'provider.name', link: true, linkInfo: 'Link to Provider'],
-                                [heading: 'Nominal Platform', property: 'nominalPlatform.name', sort: 'nominalPlatform.name', link: true, linkInfo: 'Link to Nominal Platform'],
+                                [heading: 'Platform', property: 'nominalPlatform.name', sort: 'nominalPlatform.name', link: true, linkInfo: 'Link to Platform'],
                                 [heading: 'Content Type', property: 'contentType.value', sort: 'contentType'],
                                 [heading: 'Scope', property: 'scope', sort: 'scope'],
                                 [heading: 'Last Updated', property: 'lastUpdated', sort: 'lastUpdated'],
@@ -1757,7 +1757,6 @@ class GlobalSearchTemplatesService {
                                         [sort: 'kbartSource.ftpPassword'],
                                         [sort: 'kbartSource.frequency'],
                                         [sort: 'kbartSource.defaultSupplyMethod'],
-                                        [sort: 'kbartSource.defaultDataFormat'],
                                         [sort: 'kbartSource.automaticUpdates']
                         ],
 
@@ -2216,7 +2215,7 @@ class GlobalSearchTemplatesService {
                         qbeResults: [
                                 [heading: 'Name', property: 'name', sort: 'name', link: true, linkInfo: 'Link to Package'],
                                 [heading: 'Provider', property: 'provider.name', sort: 'provider.name', link: true, linkInfo: 'Link to Provider'],
-                                [heading: 'Nominal Platform', property: 'nominalPlatform.name', sort: 'nominalPlatform.name', link: true, linkInfo: 'Link to Nominal Platform'],
+                                [heading: 'Platform', property: 'nominalPlatform.name', sort: 'nominalPlatform.name', link: true, linkInfo: 'Link to Platform'],
                                 [heading: 'Content Type', property: 'contentType.value', sort: 'contentType'],
                                 [heading: 'Product IDs', property: 'anbieterProduktIDs'],
                                 [heading: 'Current Titles', property: 'currentTippCount', sort: 'currentTippCount'],

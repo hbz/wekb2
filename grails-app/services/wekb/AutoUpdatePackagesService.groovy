@@ -128,7 +128,7 @@ class AutoUpdatePackagesService {
                 if (source.status in [RDStore.KBC_STATUS_REMOVED, RDStore.KBC_STATUS_DELETED]) {
                     return [error: "Source status is ${source.status?.value}. Update is not starting.", status: RDStore.UPDATE_STATUS_INFO]
                 }
-                if (!p.nominalPlatform) return [error: 'No nominal platform is set for this package.', status: RDStore.UPDATE_STATUS_FAILED]
+                if (!p.nominalPlatform) return [error: 'No platform is set for this package.', status: RDStore.UPDATE_STATUS_FAILED]
                 [method: source.defaultSupplyMethod,
                  ftpServerUrl: source.ftpServerUrl,
                  url: source.url,

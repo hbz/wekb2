@@ -96,9 +96,9 @@ class ManagementService {
                     bProp       : 'freeTrial'
             ],
             [
-                    prompt     : 'Free Trial Phase',
+                    prompt     : 'Free Trial Duration',
                     bParam     : 'pkg_batch_freeTrialPhase',
-                    placeholder: 'Free Trial Phase',
+                    placeholder: 'Free Trial Duration',
                     bProp       : 'freeTrialPhase'
             ],
     ]
@@ -119,14 +119,6 @@ class ManagementService {
                     prompt   : 'Default Supply Method',
                     bParam   : 'pkg_batch_defaultSupplyMethod',
                     bProp    : 'defaultSupplyMethod'
-            ],
-            [
-                    type     : 'lookup',
-                    baseClass: RefdataValue.class.name,
-                    filter1  : RCConstants.SOURCE_DATA_FORMAT,
-                    prompt   : 'Default Data Format',
-                    bParam   : 'pkg_batch_defaultDataFormat',
-                    bProp    : 'defaultDataFormat'
             ],
             [
                     type     : 'lookup',

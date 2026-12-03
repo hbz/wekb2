@@ -77,7 +77,6 @@ class RCConstants {
     public static final String PROVIDER_PRINT_DOWNLOAD = "Provider.Print.Download.Chapter"
 
     public static final String SOURCE_DATA_SUPPLY_METHOD = "Source.DataSupplyMethod"
-    public static final String SOURCE_DATA_FORMAT = "Source.DataFormat"
     public static final String SOURCE_FREQUENCY = "Source.Frequency"
 
     public static final String TIPP_ACCESS_TYPE = "TitleInstancePackagePlatform.AccessType"

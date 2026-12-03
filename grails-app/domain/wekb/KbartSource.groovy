@@ -23,7 +23,6 @@ class KbartSource extends AbstractBase implements Auditable {
     Boolean automaticUpdates = false
     RefdataValue frequency
     RefdataValue defaultSupplyMethod
-    RefdataValue defaultDataFormat
     IdentifierNamespace targetNamespace
     Date lastRun
     //Date lastTimestampInUrl
@@ -66,7 +65,6 @@ class KbartSource extends AbstractBase implements Auditable {
         frequency column: 'ks_frequency_rv_fk'
         status column: 'ks_status_rv_fk'
         defaultSupplyMethod column: 'ks_default_supply_method_rv_fk'
-        defaultDataFormat column: 'ks_default_data_format_rv_fk'
         targetNamespace column: 'ks_target_namespace_fk'
 
         url column: 'ks_url'
@@ -93,7 +91,6 @@ class KbartSource extends AbstractBase implements Auditable {
         url(nullable: true, blank: true)
         frequency(nullable: true, blank: true)
         defaultSupplyMethod(nullable: true, blank: true)
-        defaultDataFormat(nullable: true, blank: true)
         targetNamespace(nullable: true, blank: true)
         lastRun(nullable: true, default: null)
         automaticUpdates(nullable: true, default: false)

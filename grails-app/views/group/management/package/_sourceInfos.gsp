@@ -34,8 +34,6 @@
                                       params="${params}"/>
                 <semui:sortableColumn property="kbartSource.defaultSupplyMethod" title="Default Supply Method"
                                       params="${params}"/>
-                <semui:sortableColumn property="kbartSource.defaultDataFormat" title="Default Data Format"
-                                      params="${params}"/>
                 <semui:sortableColumn property="kbartSource.automaticUpdates" title="Automatic Updates"
                                       params="${params}"/>
                 <th>Source</th>
@@ -94,10 +92,6 @@
                             <td>
                                 <semui:xEditableRefData owner="${row_obj.kbartSource}" field="defaultSupplyMethod"
                                                         config="${RCConstants.SOURCE_DATA_SUPPLY_METHOD}"/>
-                            </td>
-                            <td>
-                                <semui:xEditableRefData owner="${row_obj.kbartSource}" field="defaultDataFormat"
-                                                        config="${RCConstants.SOURCE_DATA_FORMAT}"/>
                             </td>
                             <td>
                                 <semui:xEditableBoolean owner="${row_obj.kbartSource}" field="automaticUpdates"/>

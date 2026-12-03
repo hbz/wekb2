@@ -128,7 +128,7 @@ class PackageController {
                 }
 
                 if(!pkg.nominalPlatform){
-                    flash.error = "No nominal platform is set for this package! Please put a nominal platform on the package level."
+                    flash.error = "No Platform is set for this package! Please put a platform on the package level."
                 }
 
             }
@@ -154,7 +154,7 @@ class PackageController {
         Package pkg = Package.get(params.int('id'))
         if (pkg) {
             if(!pkg.nominalPlatform){
-                flash.error = "No nominal platform is set for this package! Please put a nominal platform on the package level."
+                flash.error = "No Platform is set for this package! Please put a platform on the package level."
             }else {
                 params.curationOverride = SpringSecurityUtils.ifAnyGranted("ROLE_ADMIN") ? 'true' : null
                 result.editable = accessService.checkEditableObject(pkg, params)

@@ -56,7 +56,7 @@
             </dl>
 
             <dl>
-                <dt class="control-label">Nominal Platform</dt>
+                <dt class="control-label">Platform</dt>
                 <dd><semui:xEditableManyToOne owner="${pkg}" field="nominalPlatform"
                                               baseClass="wekb.Platform" overwriteEditable="false"/></dd>
             </dl>
