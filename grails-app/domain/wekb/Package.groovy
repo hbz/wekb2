@@ -199,6 +199,8 @@ class Package  extends AbstractBase implements Auditable {
       kbartSource.automaticUpdates = false
       kbartSource.lastUpdated = new Date()
       kbartSource.save()
+      this.kbartSource = null
+      this.save()
     }
 
   }
