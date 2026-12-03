@@ -467,7 +467,6 @@ class FTUpdateService {
         if (kbc.medium) result.medium = kbc.medium.value
         if (kbc.status) result.status = kbc.status.value
         if (kbc.publicationType) result.publicationType = kbc.publicationType.value
-        if (kbc.openAccess) result.openAccess = kbc.openAccess.value
         if (kbc.accessType) result.accessType = kbc.accessType.value
 
         result.identifiers = []
@@ -478,13 +477,9 @@ class FTUpdateService {
         }
         if (kbc.dateFirstOnline) result.dateFirstOnline = dateFormatService.formatIsoTimestamp(kbc.dateFirstOnline)
         if (kbc.dateFirstInPrint) result.dateFristInPrint = dateFormatService.formatIsoTimestamp(kbc.dateFirstInPrint)
-        if (kbc.accessStartDate) result.accessStartDate = dateFormatService.formatIsoTimestamp(kbc.accessStartDate)
-        if (kbc.accessEndDate) result.accessEndDate = dateFormatService.formatIsoTimestamp(kbc.accessEndDate)
-        if (kbc.lastChangedExternal) result.lastChangedExternal = dateFormatService.formatIsoTimestamp(kbc.lastChangedExternal)
 
         if (kbc.publisherName) result.publisherName = kbc.publisherName
         if (kbc.subjectArea) result.subjectArea = kbc.subjectArea
-        if (kbc.series) result.series = kbc.series
         if (kbc.volumeNumber) result.volumeNumber = kbc.volumeNumber
         if (kbc.editionStatement) result.editionStatement = kbc.editionStatement
         if (kbc.firstAuthor) result.firstAuthor = kbc.firstAuthor

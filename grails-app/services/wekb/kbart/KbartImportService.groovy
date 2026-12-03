@@ -493,21 +493,6 @@ class KbartImportService {
                 tipp.accessType = null
             }
         }
-        //log.debug("9")
-        // KBART -> access_start_date -> accessStartDate
-        boolean changedPreviously11 = (result.changedTipp == true)
-        boolean changedNow11 = (checkAndSetByChangedValue(result, tipp, 'Date', updatePackageInfo, tippMap, "access_start_date", "accessStartDate") == true)
-        result.changedTipp = changedPreviously11 || changedNow11
-        //log.debug("10")
-        // KBART -> access_end_date -> accessEndDate
-        boolean changedPreviously12 = (result.changedTipp == true)
-        boolean changedNow12 = (checkAndSetByChangedValue(result, tipp, 'Date', updatePackageInfo, tippMap, "access_end_date", "accessEndDate") == true)
-        result.changedTipp = changedPreviously12 || changedNow12
-        //log.debug("11")
-        // KBART -> last_changed -> lastChangedExternal
-        boolean changedPreviously13 = (result.changedTipp == true)
-        boolean changedNow13 = (checkAndSetByChangedValue(result, tipp, 'Date', updatePackageInfo, tippMap, "last_changed", "lastChangedExternal") == true)
-        result.changedTipp = changedPreviously13 || changedNow13
         //log.debug("12")
         // KBART -> notes -> note
         if (tipp.publicationType != RDStore.TIPP_PUBLIC_TYPE_SERIAL) {
@@ -539,21 +524,11 @@ class KbartImportService {
         boolean changedPreviously18 = (result.changedTipp == true)
         boolean changedNow18 = (checkAndSetByChangedValue(result, tipp, 'String', updatePackageInfo, tippMap, "monograph_edition", "editionStatement") == true)
         result.changedTipp = changedPreviously18 || changedNow18
-        //log.debug("17")
-        // KBART -> monograph_parent_collection_title -> series
-        boolean changedPreviously19 = (result.changedTipp == true)
-        boolean changedNow19 = (checkAndSetByChangedValue(result, tipp, 'String', updatePackageInfo, tippMap, "monograph_parent_collection_title", "series") == true)
-        result.changedTipp = changedPreviously19 || changedNow19
         //log.debug("18")
         // KBART -> parent_publication_title_id -> parentPublicationTitleId
         boolean changedPreviously20 = (result.changedTipp == true)
         boolean changedNow20 = (checkAndSetByChangedValue(result, tipp, 'String', updatePackageInfo, tippMap, "parent_publication_title_id", "parentPublicationTitleId") == true)
         result.changedTipp = changedPreviously20 || changedNow20
-        //log.debug("19")
-        // KBART -> oa_type -> openAccess
-        boolean changedPreviously21 = (result.changedTipp == true)
-        boolean changedNow21 = (checkAndSetByChangedValue(result, tipp, 'RefDataValue', updatePackageInfo, tippMap, "oa_type", "openAccess", true, RCConstants.TIPP_OPEN_ACCESS) == true)
-        result.changedTipp = changedPreviously21 || changedNow21
         //log.debug("before package_isil")
         // KBART -> package_isil -> identifiers['package_isil']
         if (tippMap.package_isil) {
@@ -598,22 +573,6 @@ class KbartImportService {
             result.changedTipp = changedPreviously27 || changedNow27
             identifierNameSpacesExistOnTipp << "package_ezb_anchor"
         }
-
-        /*    // KBART -> zdb_id  -> identifiers['zdb']
-            if (tippMap.zdb_id) {
-                boolean changedPreviously28 = (result.changedTipp == true)
-                boolean changedNow28 = (createOrUpdateIdentifierForTipp(result, tipp, IdentifierNamespace.ZDB, tippMap.zdb_id, 'zdb_id', updatePackageInfo) == true)
-                result.changedTipp = changedPreviously28 || changedNow28
-                identifierNameSpacesExistOnTipp << IdentifierNamespace.ZDB
-            }*/
-
-/*        // KBART -> ezb_id -> identifiers['ezb']
-        if (tippMap.ezb_id) {
-            boolean changedPreviously29 = (result.changedTipp == true)
-            boolean changedNow29 = (createOrUpdateIdentifierForTipp(result, tipp, IdentifierNamespace.EZB, tippMap.ezb_id, 'ezb_id', updatePackageInfo) == true)
-            result.changedTipp = changedPreviously29 || changedNow29
-            identifierNameSpacesExistOnTipp << IdentifierNamespace.EZB
-        }*/
 
         if (tipp.publicationType == RDStore.TIPP_PUBLIC_TYPE_SERIAL) {
             // KBART -> print_identifier-> identifiers
@@ -819,24 +778,6 @@ class KbartImportService {
         result.changedTipp = changedPreviously38 || changedNow38
 
 
-        // KBART -> oa_apc_eur -> prices
-        boolean changedPreviously39 = (result.changedTipp == true)
-        boolean changedNow39 = (createOrUpdatePrice(result, tipp, RDStore.PRICE_TYPE_OA_APC, RDStore.CURRENCY_EUR, tippMap.oa_apc_eur, 'oa_apc_eur', updatePackageInfo) == true)
-        result.changedTipp = changedPreviously39 || changedNow39
-
-
-        // KBART -> oa_apc_usd -> prices
-        boolean changedPreviously40 = (result.changedTipp == true)
-        boolean changedNow40 = (createOrUpdatePrice(result, tipp, RDStore.PRICE_TYPE_OA_APC, RDStore.CURRENCY_USD, tippMap.oa_apc_usd, 'oa_apc_usd', updatePackageInfo) == true)
-        result.changedTipp = changedPreviously40 || changedNow40
-
-
-        // KBART -> oa_apc_gbp -> prices
-        boolean changedPreviously41 = (result.changedTipp == true)
-        boolean changedNow41 = (createOrUpdatePrice(result, tipp, RDStore.PRICE_TYPE_OA_APC, RDStore.CURRENCY_GBP, tippMap.oa_apc_gbp, 'oa_apc_gbp', updatePackageInfo) == true)
-        result.changedTipp = changedPreviously41 || changedNow41
-
-
         log.debug("after price section")
 
         // Propagate persistence errors to the import caller.
@@ -894,10 +835,6 @@ class KbartImportService {
                                 }
                             }
 
-                            RefdataValue oaType = tippMap.oa_type ? RefdataCategory.lookup(RCConstants.TIPP_OPEN_ACCESS, tippMap.oa_type) : null
-
-                            Date access_start_date = parseDatebyCreateTipp(tippMap.access_start_date)
-                            Date access_end_date = parseDatebyCreateTipp(tippMap.access_end_date)
                             Date date_monograph_published_print = parseDatebyCreateTipp(tippMap.date_monograph_published_print)
                             Date date_monograph_published_online = parseDatebyCreateTipp(tippMap.date_monograph_published_online)
                             Date last_changed = parseDatebyCreateTipp(tippMap.last_changed)
@@ -910,21 +847,16 @@ class KbartImportService {
                                     publicationType: tipp_publicationType,
                                     url: tippMap.title_url,
                                     accessType: tipp_publicationType != RDStore.TIPP_PUBLIC_TYPE_SERIAL ? tipp_accessType : null,
-                                    accessStartDate: access_start_date,
-                                    accessEndDate: access_end_date,
                                     dateFirstInPrint: date_monograph_published_print,
                                     dateFirstOnline: date_monograph_published_online,
                                     editionStatement: tippMap.monograph_edition,
                                     firstAuthor: tippMap.first_author,
                                     firstEditor: tippMap.first_editor,
-                                    lastChangedExternal: last_changed,
                                     note: tipp_publicationType != RDStore.TIPP_PUBLIC_TYPE_SERIAL ? tippMap.notes : null,
-                                    openAccess: oaType,
                                     parentPublicationTitleId: tippMap.parent_publication_title_id,
                                     precedingPublicationTitleId: tippMap.preceding_publication_title_id,
                                     publisherName: tippMap.publisher_name,
                                     subjectArea: tippMap.subject_area,
-                                    series: tippMap.monograph_parent_collection_title,
                                     supersedingPublicationTitleId: tippMap.superseding_publication_title_id,
                                     volumeNumber: tippMap.monograph_volume,
                                     fromKbartImport: true,
@@ -1070,21 +1002,6 @@ class KbartImportService {
                                 // KBART -> listprice_gbp -> prices
                                 if (tippMap.listprice_gbp) {
                                     result.changedTipp = createOrUpdatePrice(result, tipp, RDStore.PRICE_TYPE_LIST, RDStore.CURRENCY_GBP, tippMap.listprice_gbp, 'listprice_gbp', updatePackageInfo)
-                                }
-
-                                // KBART -> oa_apc_eur -> prices
-                                if (tippMap.oa_apc_eur) {
-                                    result.changedTipp = createOrUpdatePrice(result, tipp, RDStore.PRICE_TYPE_OA_APC, RDStore.CURRENCY_EUR, tippMap.oa_apc_eur, 'oa_apc_eur', updatePackageInfo)
-                                }
-
-                                // KBART -> oa_apc_usd -> prices
-                                if (tippMap.oa_apc_usd) {
-                                    result.changedTipp = createOrUpdatePrice(result, tipp, RDStore.PRICE_TYPE_OA_APC, RDStore.CURRENCY_USD, tippMap.oa_apc_usd, 'oa_apc_usd', updatePackageInfo)
-                                }
-
-                                // KBART -> oa_apc_gbp -> prices
-                                if (tippMap.oa_apc_gbp) {
-                                    result.changedTipp = createOrUpdatePrice(result, tipp, RDStore.PRICE_TYPE_OA_APC, RDStore.CURRENCY_GBP, tippMap.oa_apc_gbp, 'oa_apc_gbp', updatePackageInfo)
                                 }
 
                                 tipp.lastUpdated = new Date()

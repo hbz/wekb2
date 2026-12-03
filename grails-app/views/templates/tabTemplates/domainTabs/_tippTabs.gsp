@@ -17,9 +17,6 @@
         <semui:tabsItemWithoutLink tab="series">
             Series
         </semui:tabsItemWithoutLink>
-        <semui:tabsItemWithoutLink tab="openAccess">
-            Open Access
-        </semui:tabsItemWithoutLink>
         <semui:tabsItemWithoutLink tab="prices" counts="${d.prices.size()}">
             Prices
         </semui:tabsItemWithoutLink>
@@ -50,8 +47,6 @@
     <g:render template="/templates/tabTemplates/subjectAreaTab" model="${[d: d]}"/>
 
     <g:render template="/templates/tabTemplates/seriesTab" model="${[d: d]}"/>
-
-    <g:render template="/templates/tabTemplates/openAccessTab" model="${[d: d]}"/>
 
     <g:render template="/templates/tabTemplates/pricesTab" model="${[d: d]}"/>
 

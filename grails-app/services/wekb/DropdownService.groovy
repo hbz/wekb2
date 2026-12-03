@@ -31,17 +31,11 @@ class DropdownService {
         List listStatus = status ? [RefdataValue.get(Long.parseLong(status))] : [RDStore.KBC_STATUS_CURRENT, RDStore.KBC_STATUS_DELETED, RDStore.KBC_STATUS_EXPECTED, RDStore.KBC_STATUS_RETIRED]
 
         switch (dropDownType) {
-            case 'series':
-                getAllPossibleSeries(pkgs, listStatus, q)
-                break
             case 'subjectArea':
                 getAllPossibleSubjectAreas(pkgs, listStatus, q)
                 break
             case 'dateFirstOnlineYear':
                 getAllPossibleDateFirstOnlineYear(pkgs, listStatus, q)
-                break
-            case 'ddc':
-                getAllPossibleDdcs(pkgs, listStatus, q)
                 break
             case 'ddcForPackages':
                 getAllPossibleDdcsForPackages(q)
@@ -51,12 +45,6 @@ class DropdownService {
                 break
             case 'publisher':
                 getAllPossiblePublisher(pkgs, listStatus, q)
-                break
-            case 'accessEndDate':
-                getAllPossibleAccessEndDateYear(pkgs, listStatus, q)
-                break
-            case 'accessStartDate':
-                getAllPossibleAccessStartDateYear(pkgs, listStatus, q)
                 break
             default:
                 []
@@ -131,54 +119,6 @@ class DropdownService {
         values
     }
 
-    Set<Map> getAllPossibleSeries(List<Package> pkgs = null, List listStatus, String q) {
-        Set values = []
-        String baseQuery, filter = ""
-        Map<String, Object> queryParams = [status: listStatus]
-        if(q) {
-            filter = "and LOWER(series) like :filter"
-            queryParams.filter = "%${q.toLowerCase()}%"
-        }
-        if(pkgs) {
-            baseQuery = "select series from TitleInstancePackagePlatform where series is not null and pkg in (:pkgs) and status in (:status) ${filter} order by series"
-            queryParams.pkgs = pkgs
-        }else {
-            baseQuery = "select series from TitleInstancePackagePlatform where series is not null and status in (:status) ${filter} order by series"
-        }
-        Set<String> series = TitleInstancePackagePlatform.executeQuery(baseQuery, queryParams)
-
-        if(series.size() == 0){
-            values << [id: "null", text: "No series found!"]
-        }
-
-        series.each { t ->
-            values.add([id: "${t}", text: "${t}"])
-        }
-
-        values
-    }
-
-    Set<Map> getAllPossibleDdcs(List<Package> pkgs = null, List listStatus, String q) {
-        Set values = []
-        String baseQuery, filter = ""
-        Map<String, Object> queryParams = [status: listStatus]
-        if(q) {
-            filter = "and LOWER(ddc.value_en) like :filter"
-            queryParams.filter = "%${q.toLowerCase()}%"
-        }
-        if(pkgs) {
-            baseQuery = "select ddc from TitleInstancePackagePlatform tipp join tipp.ddcs ddc join tipp.pkg pkg where pkg in (:pkgs) and tipp.status in (:status) ${filter} order by ddc.value_en"
-            queryParams.pkgs = pkgs
-        }else {
-            baseQuery = "select ddc from TitleInstancePackagePlatform tipp join tipp.ddcs ddc join tipp.pkg pkg where tipp.status in (:status) ${filter} order by ddc.value_en"
-        }
-        Set<RefdataValue> ddcs = TitleInstancePackagePlatform.executeQuery(baseQuery, queryParams)
-        ddcs.each { t ->
-            values.add([id: "${RefdataValue.class.name}:${t.id}", text: "${t.value_en}"])
-        }
-
-        values
-    }
 
     Set<Map> getAllPossibleDdcsForPackages(String q) {
         Set values = []
@@ -277,56 +217,6 @@ class DropdownService {
         values
     }
 
-    Set<Map> getAllPossibleAccessStartDateYear(List<Package> pkgs = null, List listStatus, String q) {
-        Set values = []
-        String baseQuery, filter = ''
-        Map<String, Object> queryParams = [status: listStatus]
-        if(q) {
-            filter = "and to_char(accessStartDate,'yyyy') like :filter"
-            queryParams.filter = "%${q}%"
-        }
-        if(pkgs) {
-            baseQuery = "select Year(accessStartDate) from TitleInstancePackagePlatform where accessStartDate is not null and pkg in (:pkgs) and status in (:status) "+filter+" order by YEAR(accessStartDate)"
-            queryParams.pkgs = pkgs
-        }else {
-            baseQuery = "select Year(accessStartDate) from TitleInstancePackagePlatform where accessStartDate is not null and status in (:status) "+filter+" order by YEAR(accessStartDate)"
-        }
-        Set<String> dates = TitleInstancePackagePlatform.executeQuery(baseQuery, queryParams)
-        if(dates.size() == 0){
-            dates << "No access start date found!"
-        }
-
-        dates.each { t ->
-            values.add([id: "${t}", text: "${t}"])
-        }
-        values
-    }
-
-    Set<Map> getAllPossibleAccessEndDateYear(List<Package> pkgs = null, List listStatus, String q) {
-        Set values = []
-        String baseQuery, filter = ''
-        Map<String, Object> queryParams = [status: listStatus]
-        if(q) {
-            filter = "and to_char(accessEndDate,'yyyy') like :filter"
-            queryParams.filter = "%${q}%"
-        }
-        if(pkgs) {
-            baseQuery = "select Year(accessEndDate) from TitleInstancePackagePlatform where accessEndDate is not null and pkg in (:pkgs) and status in (:status) ${filter} order by YEAR(accessEndDate)"
-            queryParams.pkgs = pkgs
-        }else {
-            baseQuery = "select distinct(Year(accessEndDate)) from TitleInstancePackagePlatform where accessEndDate is not null and status in (:status) ${filter} order by YEAR(accessEndDate)"
-        }
-        Set<String> dates = TitleInstancePackagePlatform.executeQuery(baseQuery, queryParams)
-        if(dates.size() == 0){
-            dates << "No access end date found!"
-        }
-
-        dates.each { t ->
-            values.add([id: "${t}", text: "${t}"])
-        }
-
-        values
-    }
 
 
     Set<Map> getAllPossiblePublisher(List<Package> pkgs = null, List listStatus, String q) {

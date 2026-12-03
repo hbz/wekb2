@@ -106,5 +106,6 @@ databaseChangeLog = {
     include file: 'changelog-2026-08-13.groovy'
     include file: 'changelog-2026-09-09.groovy'
     include file: 'changelog-2026-11-23.groovy'
+    include file: 'changelog-2026-12-03.groovy'
 }
 

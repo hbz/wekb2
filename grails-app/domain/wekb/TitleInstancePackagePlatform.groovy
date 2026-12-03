@@ -29,16 +29,9 @@ class TitleInstancePackagePlatform  extends AbstractBase implements Auditable {
   Package pkg
   Platform hostPlatform
 
-  @HbzKbartAnnotation(kbartField = 'oa_type' , type='all')
-  @RefdataAnnotation(cat = RCConstants.TIPP_OPEN_ACCESS)
-  RefdataValue openAccess
-
   @TrigramLowerIndex()
   @HbzKbartAnnotation(kbartField = 'subject_area' , type='all')
   String subjectArea
-
-  @HbzKbartAnnotation(kbartField = 'monograph_parent_collection_title' , type='monographs')
-  String series
 
   @TrigramLowerIndex()
   @KbartAnnotation(kbartField = 'publisher_name' , type='all')
@@ -46,15 +39,6 @@ class TitleInstancePackagePlatform  extends AbstractBase implements Auditable {
 
   @KbartAnnotation(kbartField = 'title_url' , type='all')
   String url
-
-  @HbzKbartAnnotation(kbartField = 'access_start_date' , type='all')
-  Date accessStartDate
-
-  @HbzKbartAnnotation(kbartField = 'access_end_date' , type='all')
-  Date accessEndDate
-
-  @HbzKbartAnnotation(kbartField = 'last_changed' , type='all')
-  Date lastChangedExternal
 
   @TrigramLowerIndex()
   @KbartAnnotation(kbartField = 'first_author' , type='monographs')
@@ -112,7 +96,6 @@ class TitleInstancePackagePlatform  extends AbstractBase implements Auditable {
 
   static hasMany = [
     coverageStatements: TIPPCoverageStatement,
-    ddcs: RefdataValue,
     ids: Identifier,
     updateTippInfos: UpdateTippInfo,
     prices              : TippPrice,
@@ -143,8 +126,6 @@ class TitleInstancePackagePlatform  extends AbstractBase implements Auditable {
 
     note column: 'tipp_note', type: 'text'
     accessType column: 'tipp_access_type_rv_fk'
-    accessStartDate column: 'tipp_access_start_date', index: 'tipp_access_start_date_idx'
-    accessEndDate column: 'tipp_access_end_date', index: 'tipp_access_end_date_idx'
     firstAuthor column: 'tipp_first_author', type: 'text', index: 'tipp_first_author_idx'
     publicationType column: 'tipp_publication_type_rv_fk', index: 'tipp_publication_type_idx'
     volumeNumber column: 'tipp_volume_number'
@@ -153,12 +134,9 @@ class TitleInstancePackagePlatform  extends AbstractBase implements Auditable {
     parentPublicationTitleId column: 'tipp_parent_publication_title_id', index: 'tipp_parent_publication_type_idx'
     precedingPublicationTitleId column: 'tipp_preceding_publication_title_id', index: 'tipp_preceding_publication_type_idx'
     supersedingPublicationTitleId column: 'tipp_superseding_publication_title_id', index: 'tipp_superseding_publication_type_idx'
-    lastChangedExternal column: 'tipp_last_change_ext', index: 'tipp_last_changed_ext_idx'
     medium column: 'tipp_medium_rv_fk', index: 'tipp_medium_idx'
-    series column: 'tipp_series', type: 'text'
     url column: 'tipp_url', type: 'text', index: 'tipp_url_idx'
     subjectArea column: 'tipp_subject_area', type: 'text', index: 'tipp_subject_area_idx'
-    openAccess column: 'tipp_open_access_rv_fk', index: 'tipp_open_access_idx'
 
     publisherName column: 'tipp_publisher_name'
     dateFirstOnline column: 'tipp_date_first_online'
@@ -168,12 +146,6 @@ class TitleInstancePackagePlatform  extends AbstractBase implements Auditable {
     hostPlatform column: 'tipp_host_platform_fk', index: 'tipp_host_platform_idx'
 
     fromKbartImport column: 'tipp_from_kbart_import'
-
-    ddcs             joinTable: [
-            name:   'tipp_dewey_decimal_classification',
-            key:    'tipp_fk',
-            column: 'ddc_rv_fk', type:   'BIGINT'
-    ], lazy: false
 
     coverageStatements cascade: 'all-delete-orphan'
   }
@@ -197,12 +169,6 @@ class TitleInstancePackagePlatform  extends AbstractBase implements Auditable {
   static constraints = {
     note(nullable: true, blank: true)
     accessType (nullable: true, blank: true)
-    accessStartDate(nullable: true, blank: false)
-/*    accessEndDate(validator: { val, obj ->
-      if (obj.accessStartDate && val && (obj.hasChanged('accessEndDate') || obj.hasChanged('accessStartDate')) && obj.accessStartDate > val) {
-        return ['accessEndDate.endPriorToStart']
-      }
-    })*/
     url(nullable: true, blank: true)
     firstAuthor(nullable: true, blank: true)
     publicationType(nullable: true, blank: true)
@@ -212,18 +178,12 @@ class TitleInstancePackagePlatform  extends AbstractBase implements Auditable {
     parentPublicationTitleId(nullable: true, blank: true)
     precedingPublicationTitleId(nullable: true, blank: true)
     supersedingPublicationTitleId (nullable: true, blank: true)
-    lastChangedExternal(nullable: true, blank: true)
     medium(nullable: true, blank: true)
-    ddcs(nullable: true)
     dateFirstInPrint (nullable: true, blank: false)
     dateFirstOnline (nullable: true, blank: false)
     publisherName (nullable: true, blank: false)
-    series (nullable: true, blank: false)
     subjectArea (nullable: true, blank: false)
-    accessStartDate (nullable: true, blank: false)
-    accessEndDate (nullable: true, blank: false)
     fromKbartImport (nullable: true, blank: false)
-    openAccess (nullable: true, blank: false)
     hostPlatform (nullable: true, blank: false)
     pkg (nullable: true, blank: false)
   }
@@ -293,34 +253,6 @@ class TitleInstancePackagePlatform  extends AbstractBase implements Auditable {
   @Transient
   public String getListPriceInGBP(){
     RefdataValue listType = RDStore.PRICE_TYPE_LIST
-
-    RefdataValue currency = RDStore.CURRENCY_GBP
-
-    return retrievePriceOfCategory(listType, currency)
-  }
-
-  @Transient
-  public String getOAAPCPriceInEUR(){
-    RefdataValue listType = RDStore.PRICE_TYPE_OA_APC
-
-    RefdataValue currency = RDStore.CURRENCY_EUR
-
-    return retrievePriceOfCategory(listType, currency)
-  }
-
-  @Transient
-  public String getOAAPCPriceInUSD(){
-    RefdataValue listType = RDStore.PRICE_TYPE_OA_APC
-
-    RefdataValue currency = RDStore.CURRENCY_USD
-
-    return retrievePriceOfCategory(listType, currency)
-  }
-
-
-  @Transient
-  public String getOAAPCPriceInGBP(){
-    RefdataValue listType = RDStore.PRICE_TYPE_OA_APC
 
     RefdataValue currency = RDStore.CURRENCY_GBP
 

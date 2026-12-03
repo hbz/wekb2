@@ -2036,24 +2036,7 @@ class GlobalSearchTemplatesService {
                                          contextTree: ['ctxtp': 'qry', 'comparator': 'eqYear', 'prop': 'tipps.dateFirstOnline'],
                                          advancedSearch: [title: "Search Titles by ...", category: 'Title']
                                  ],
-                                 [
-                                         type     : 'dropDownGroup',
-                                         dropDownType  : 'accessStartDate',
-                                         prompt     : 'Access Start Date Year',
-                                         qparam     : 'qp_accessStartDate',
-                                         placeholder: 'Access Start Date Year',
-                                         contextTree: ['ctxtp': 'qry', 'comparator': 'eqYear', 'prop': 'tipps.accessStartDate'],
-                                         advancedSearch: [title: "Search Titles by ...", category: 'Title']
-                                 ],
-                                 [
-                                         type     : 'dropDownGroup',
-                                         dropDownType  : 'accessEndDate',
-                                         prompt     : 'Access End Date Year',
-                                         qparam     : 'qp_accessEndDate',
-                                         placeholder: 'Access End Date Year',
-                                         contextTree: ['ctxtp': 'qry', 'comparator': 'eqYear', 'prop': 'tipps.accessEndDate'],
-                                         advancedSearch: [title: "Search Titles by ...", category: 'Title']
-                                 ],*//*
+                               *//*
                                 [
                                         type       : 'dropDown',
                                         baseClass  : RefdataValue.class.name,
@@ -3007,19 +2990,6 @@ class GlobalSearchTemplatesService {
                                         multiple    : 'true',
                                         load       : 'ajax',
                                         baseClass  : RefdataValue.class.name,
-                                        filter1    : RCConstants.TIPP_OPEN_ACCESS,
-                                        prompt     : 'Open Access',
-                                        msgCode    : 'titleinstancepackageplatform.openAccess',
-                                        qparam     : 'qp_openAccess',
-                                        placeholder: 'Open Access',
-                                        contextTree: ['ctxtp': 'qry', 'comparator': 'in', 'prop': 'openAccess'],
-                                        advancedSearch: [title: "Other fields", category: 'OtherFields']
-                                ],
-                                [
-                                       type       : 'dropDown',
-                                        multiple    : 'true',
-                                        load       : 'ajax',
-                                        baseClass  : RefdataValue.class.name,
                                         filter1    : RCConstants.TIPP_PUBLICATION_TYPE,
                                         prompt     : 'Publication Type',
                                         msgCode    : 'titleinstancepackageplatform.publicationType',
@@ -3039,30 +3009,6 @@ class GlobalSearchTemplatesService {
                                         qparam     : 'qp_medium',
                                         placeholder: 'Medium of item',
                                         contextTree: ['ctxtp': 'qry', 'comparator': 'in', 'prop': 'medium'],
-                                        advancedSearch: [title: "Other fields", category: 'OtherFields']
-                                ],
-                                [
-                                        type     : 'dropDownGroup',
-                                        load     : 'ajax',
-                                        baseClass  : 'Date',
-                                        dropDownType  : 'accessStartDate',
-                                        prompt     : 'Access Start Date Year',
-                                        msgCode    : 'titleinstancepackageplatform.accessStartDate',
-                                        qparam     : 'qp_accessStartDate',
-                                        placeholder: 'Access Start Date Year',
-                                        contextTree: ['ctxtp': 'qry', 'comparator': 'eqYear', 'prop': 'accessStartDate'],
-                                        advancedSearch: [title: "Other fields", category: 'OtherFields']
-                                ],
-                                [
-                                        type     : 'dropDownGroup',
-                                        load     : 'ajax',
-                                        baseClass  : 'Date',
-                                        dropDownType  : 'accessEndDate',
-                                        prompt     : 'Access End Date Year',
-                                        msgCode    : 'titleinstancepackageplatform.accessEndDate',
-                                        qparam     : 'qp_accessEndDate',
-                                        placeholder: 'Access End Date Year',
-                                        contextTree: ['ctxtp': 'qry', 'comparator': 'eqYear', 'prop': 'accessEndDate'],
                                         advancedSearch: [title: "Other fields", category: 'OtherFields']
                                 ],
                                 [
@@ -3281,28 +3227,6 @@ class GlobalSearchTemplatesService {
                                 [
                                         type     : 'dropDownGroup',
                                         load     : 'ajax',
-                                        baseClass  : 'Date',
-                                        dropDownType  : 'accessStartDate',
-                                        prompt     : 'Access Start Date Year',
-                                        msgCode    : 'titleinstancepackageplatform.accessStartDate',
-                                        qparam     : 'qp_accessStartDate',
-                                        placeholder: 'Access Start Date Year',
-                                        contextTree: ['ctxtp': 'qry', 'comparator': 'eqYear', 'prop': 'accessStartDate'],
-                                ],
-                                [
-                                        type     : 'dropDownGroup',
-                                        load     : 'ajax',
-                                        baseClass  : 'Date',
-                                        dropDownType  : 'accessEndDate',
-                                        prompt     : 'Access End Date Year',
-                                        msgCode    : 'titleinstancepackageplatform.accessEndDate',
-                                        qparam     : 'qp_accessEndDate',
-                                        placeholder: 'Access End Date Year',
-                                        contextTree: ['ctxtp': 'qry', 'comparator': 'eqYear', 'prop': 'accessEndDate'],
-                                ],
-                                [
-                                        type     : 'dropDownGroup',
-                                        load     : 'ajax',
                                         dropDownType  : 'ddc',
                                         baseClass  : RefdataValue.class.name,
                                         prompt     : 'DDC',
@@ -3310,18 +3234,6 @@ class GlobalSearchTemplatesService {
                                         qparam     : 'qp_ddc',
                                         placeholder: 'DDC',
                                         contextTree: ['ctxtp': 'qry', 'comparator': 'exists', 'prop': 'ddcs'],
-                                ],
-                                [
-                                        type       : 'dropDown',
-                                        multiple    : 'true',
-                                        load       : 'ajax',
-                                        baseClass  : RefdataValue.class.name,
-                                        filter1    : RCConstants.TIPP_OPEN_ACCESS,
-                                        prompt     : 'Open Access',
-                                        msgCode    : 'titleinstancepackageplatform.openAccess',
-                                        qparam     : 'qp_openAccess',
-                                        placeholder: 'Open Access',
-                                        contextTree: ['ctxtp': 'qry', 'comparator': 'in', 'prop': 'openAccess'],
                                 ],
                                 [
                                         type       : 'dropDown',

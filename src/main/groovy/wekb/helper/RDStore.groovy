@@ -38,7 +38,6 @@ class RDStore {
     public static final PKG_CONTENT_TYPE_NOTSET = getRefdataValue('Not Set', RCConstants.PACKAGE_CONTENT_TYPE)
 
     public static final PRICE_TYPE_LIST = getRefdataValue('list', RCConstants.PRICE_TYPE)
-    public static final PRICE_TYPE_OA_APC = getRefdataValue('open access apc', RCConstants.PRICE_TYPE)
 
     public static final TIPP_PUBLIC_TYPE_SERIAL = getRefdataValue('Serial', RCConstants.TIPP_PUBLICATION_TYPE)
     public static final TIPP_PUBLIC_TYPE_MONO = getRefdataValue('Monograph', RCConstants.TIPP_PUBLICATION_TYPE)

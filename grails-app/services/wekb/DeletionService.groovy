@@ -141,7 +141,6 @@ class DeletionService {
                     TIPPCoverageStatement.executeUpdate("delete from TIPPCoverageStatement where tipp = :component", [component: tipp])
                     TippPrice.executeUpdate("delete from TippPrice where tipp = :component", [component: tipp])
                     UpdateTippInfo.executeUpdate("delete from UpdateTippInfo where tipp = :component", [component: tipp])
-                    tipp.ddcs.clear()
                     tipp.refresh()
                     tipp.delete()
                 }

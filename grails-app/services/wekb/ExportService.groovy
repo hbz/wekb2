@@ -363,7 +363,6 @@ class ExportService {
         String doiIdentifier = IdentifierNamespace.DOI
 
         RefdataValue priceTypeList = RDStore.PRICE_TYPE_LIST
-        RefdataValue priceTypeOAAPC = RDStore.PRICE_TYPE_OA_APC
 
         String hqlQuery = "select tipp.id," +
                 " tipp.name, " +
@@ -382,10 +381,6 @@ class ExportService {
                 " (select value from RefdataValue where id = tipp.accessType), " +
                 " (select value from RefdataValue where id = cs.coverageDepth), " +
                 " 'pkg.name', " +
-                " '', " + // package_id
-                " tipp.accessStartDate, " +
-                " tipp.accessEndDate, " +
-                " tipp.lastChangedExternal, " +
                 " (select value from RefdataValue where id = tipp.status), " +
                 " 'listprice_eur', " +
                 " 'listprice_usd', " +
@@ -395,7 +390,6 @@ class ExportService {
                 " tipp.dateFirstOnline, " +
                 " tipp.volumeNumber, " +
                 " tipp.editionStatement, " +
-                " tipp.series, " +
                 " tipp.parentPublicationTitleId, " +
                 " cs.startDate, " +
                 " cs.startVolume, " +
@@ -403,11 +397,6 @@ class ExportService {
                 " cs.endDate, " +
                 " cs.endVolume, " +
                 " cs.endIssue, " +
-                " '', " + // oa_gold
-                " '', " + // oa_hybrid
-                " 'oa_apc_eur', " +
-                " 'oa_apc_usd', " +
-                " 'oa_apc_gbp', " +
                 " '', " + // package_isil
                 " tipp.uuid, " +
                 " 'pkg.uuid', " +
@@ -462,33 +451,6 @@ class ExportService {
                                     break;
                                 case 'listprice_gbp':
                                     List existPrice = TippPrice.executeQuery('select price from TippPrice where price is not null and tipp.id = :owner and priceType = :priceType and currency = :currency ', [owner: tippID, priceType: priceTypeList, currency: RDStore.CURRENCY_GBP], [readOnly: true])
-
-                                    if (existPrice.size() > 0) {
-                                        row.add(existPrice[0])
-                                    } else {
-                                        row.add("")
-                                    }
-                                    break;
-                                case 'oa_apc_eur':
-                                    List existPrice = TippPrice.executeQuery('select price from TippPrice where price is not null and tipp.id = :owner and priceType = :priceType and currency = :currency ', [owner: tippID, priceType: priceTypeOAAPC, currency: RDStore.CURRENCY_EUR], [readOnly: true])
-
-                                    if (existPrice.size() > 0) {
-                                        row.add(existPrice[0])
-                                    } else {
-                                        row.add("")
-                                    }
-                                    break;
-                                case 'oa_apc_usd':
-                                    List existPrice = TippPrice.executeQuery('select price from TippPrice where price is not null and tipp.id = :owner and priceType = :priceType and currency = :currency ', [owner: tippID, priceType: priceTypeOAAPC, currency: RDStore.CURRENCY_USD], [readOnly: true])
-
-                                    if (existPrice.size() > 0) {
-                                        row.add(existPrice[0])
-                                    } else {
-                                        row.add("")
-                                    }
-                                    break;
-                                case 'oa_apc_gbp':
-                                    List existPrice = TippPrice.executeQuery('select price from TippPrice where price is not null and tipp.id = :owner and priceType = :priceType and currency = :currency ', [owner: tippID, priceType: priceTypeOAAPC, currency: RDStore.CURRENCY_GBP], [readOnly: true])
 
                                     if (existPrice.size() > 0) {
                                         row.add(existPrice[0])
@@ -915,14 +877,8 @@ class ExportService {
          'doi_identifier',
          'subject_area',
          'language',
-         'ddc',
          'access_type',
          'coverage_depth',
-         'package_name',
-         'package_id',
-         'access_start_date',
-         'access_end_date',
-         'last_changed',
          'status',
          'listprice_eur',
          'listprice_usd',
@@ -940,11 +896,6 @@ class ExportService {
          'date_last_issue_online',
          'num_last_vol_online',
          'num_last_issue_online',
-         'oa_gold',
-         'oa_hybrid',
-         'oa_apc_eur',
-         'oa_apc_usd',
-         'oa_apc_gbp',
          'package_isil',
          'title_wekb_uuid',
          'package_wekb_uuid',
@@ -1062,7 +1013,6 @@ class ExportService {
      */
     Map<String, String> getTitleHeadersWithSQL() {
         Long priceTypeList = RDStore.PRICE_TYPE_LIST.id
-        Long priceTypeOAAPC = RDStore.PRICE_TYPE_OA_APC.id
 
         Map <String, String> mapping = [publication_title: 'tipp_name as publication_title',
                                         first_author: 'tipp_first_author as first_author',
@@ -1079,11 +1029,6 @@ class ExportService {
                                         language: "(select string_agg((select rdv_value from refdata_value where rdv_id = cl_rv_fk),',') from component_language where cl_tipp_fk = tipp_id) as language",
                                         ddc: "(select string_agg((select rdv_value from refdata_value where rdv_id = ddc_rv_Fk),',') from tipp_dewey_decimal_classification where tipp_fk = tipp_id) as ddc",
                                         access_type: '(select rdv_value from refdata_value where rdv_id = tipp_access_type_rv_fk) as access_type',
-                                        package_name: 'pkg_name as package_name',
-                                        package_id: "(select string_agg(id_value,',') from identifier where id_pkg_fk = pkg_id and id_namespace_fk = '${IdentifierNamespace.findByValue(IdentifierNamespace.PKG_ID).id}') as package_id",
-                                        access_start_date: "to_char(tipp_access_start_date, 'yyyy-MM-dd') as access_start_date",
-                                        access_end_date: "to_char(tipp_access_end_date, 'yyyy-MM-dd') as access_end_date",
-                                        last_changed: "to_char(tipp_last_change_ext, 'yyyy-MM-dd') as last_changed",
                                         status: '(select rdv_value from refdata_value where rdv_id = tipp_status_rv_fk) as status',
                                         listprice_eur: "(select trim(to_char(tp_price, '999999999D99')) from tipp_price where tp_tipp_fk = tipp_id and tp_currency_fk = ${RDStore.CURRENCY_EUR.id} and tp_type_fk = ${priceTypeList} order by tp_last_updated desc limit 1) as listprice_eur",
                                         listprice_gbp: "(select trim(to_char(tp_price, '999999999D99')) from tipp_price where tp_tipp_fk = tipp_id and tp_currency_fk = ${RDStore.CURRENCY_GBP.id} and tp_type_fk = ${priceTypeList} order by tp_last_updated desc limit 1) as listprice_gbp",
@@ -1093,7 +1038,6 @@ class ExportService {
                                         date_monograph_published_online: "to_char(tipp_date_first_online, 'yyyy-MM-dd') as date_monograph_published_online",
                                         monograph_volume: 'tipp_volume_number as monograph_volume',
                                         monograph_edition: 'tipp_edition_statement as monograph_edition',
-                                        monograph_parent_collection_title: "tipp_series as monograph_parent_collection_title",
                                         parent_publication_title_id: "tipp_parent_publication_title_id as parent_publication_title_id",
                                         date_first_issue_online: "to_char(tcs_start_date, 'yyyy-MM-dd') as date_first_issue_online",
                                         num_first_vol_online: 'tcs_start_volume as num_first_vol_online',
@@ -1102,10 +1046,6 @@ class ExportService {
                                         num_last_vol_online: 'tcs_end_volume as num_last_vol_online',
                                         num_last_issue_online: 'tcs_end_issue as num_last_issue_online',
                                         coverage_depth: '(select rdv_value from refdata_value where rdv_id = tcs_depth) as coverage_depth',
-                                        oa_type: '(select rdv_value from refdata_value where rdv_id = tipp_open_access_rv_fk) as oa_type',
-                                        oa_apc_eur: "(select trim(to_char(tp_price, '999999999D99')) from tipp_price where tp_tipp_fk = tipp_id and tp_currency_fk = ${RDStore.CURRENCY_EUR.id} and tp_type_fk = ${priceTypeOAAPC} order by tp_last_updated desc limit 1) as oa_apc_eur",
-                                        oa_apc_usd: "(select trim(to_char(tp_price, '999999999D99')) from tipp_price where tp_tipp_fk = tipp_id and tp_currency_fk = ${RDStore.CURRENCY_GBP.id} and tp_type_fk = ${priceTypeOAAPC} order by tp_last_updated desc limit 1) as oa_apc_usd",
-                                        oa_apc_gbp: "(select trim(to_char(tp_price, '999999999D99')) from tipp_price where tp_tipp_fk = tipp_id and tp_currency_fk = ${RDStore.CURRENCY_USD.id} and tp_type_fk = ${priceTypeOAAPC} order by tp_last_updated desc limit 1) as oa_apc_gbp",
                                         title_wekb_uuid: 'tipp_uuid as title_wekb_uuid',
                                         package_wekb_uuid: 'pkg_uuid as package_wekb_uuid',
                                         //ill_indicator: "null as ill_indicator",

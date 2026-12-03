@@ -83,7 +83,6 @@ class RCConstants {
     public static final String TIPP_ACCESS_TYPE = "TitleInstancePackagePlatform.AccessType"
     public static final String TIPP_COVERAGE_DEPTH = "TitleInstancePackagePlatform.CoverageDepth"
     public static final String TIPP_MEDIUM = "TitleInstancePackagePlatform.Medium"
-    public static final String TIPP_OPEN_ACCESS = "TitleInstancePackagePlatform.OpenAccess"
     public static final String TIPP_PUBLICATION_TYPE = "TitleInstancePackagePlatform.PublicationType"
 
     public static final String TIPPCOVERAGESTATEMENT_COVERAGE_DEPTH = "TIPPCoverageStatement.CoverageDepth"

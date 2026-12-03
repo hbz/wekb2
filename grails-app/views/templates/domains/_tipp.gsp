@@ -186,24 +186,6 @@
         </dl>
         <dl>
             <dt class="control-label">
-                <g:message code="titleinstancepackageplatform.accessStartDate"/>
-            </dt>
-            <dd>
-                <semui:xEditable owner="${d}" type="date"
-                                 field="accessStartDate" />
-            </dd>
-        </dl>
-        <dl>
-            <dt class="control-label">
-                <g:message code="titleinstancepackageplatform.accessEndDate"/>
-            </dt>
-            <dd>
-                <semui:xEditable owner="${d}" type="date"
-                                 field="accessEndDate" />
-            </dd>
-        </dl>
-        <dl>
-            <dt class="control-label">
                 <g:message code="titleinstancepackageplatform.volumeNumber"/>
             </dt>
             <dd>
@@ -234,15 +216,6 @@
             <dd>
                 <semui:xEditable owner="${d}" field="note" />
             </dd>
-        </dl>
-        <dl>
-            <dt class="control-label">
-                <g:message code="titleinstancepackageplatform.lastChangedExternal"/>
-            </dt>
-            <dd>
-                <semui:xEditable owner="${d}" field="lastChangedExternal" type="date" />
-            </dd>
-
         </dl>
 
         <sec:ifAnyGranted roles="ROLE_ADMIN">

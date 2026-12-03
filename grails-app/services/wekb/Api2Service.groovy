@@ -738,16 +738,11 @@ class Api2Service {
                                         url: 'tipp_url',
                                         dateFirstOnline: "coalesce(to_char(tipp_date_first_online,'${DateUtils.DATE_FORMAT_ISO_SQL}'),'')",
                                         dateFirstInPrint: "coalesce(to_char(tipp_date_first_in_print,'${DateUtils.DATE_FORMAT_ISO_SQL}'),'')",
-                                        accessStartDate: "coalesce(to_char(tipp_access_start_date,'${DateUtils.DATE_FORMAT_ISO_SQL}'),'')",
-                                        accessEndDate: "coalesce(to_char(tipp_access_end_date,'${DateUtils.DATE_FORMAT_ISO_SQL}'),'')",
-                                        lastChangedExternal: "coalesce(to_char(tipp_last_change_ext,'${DateUtils.DATE_FORMAT_ISO_SQL}'),'')",
                                         medium: '(select rdv_value from refdata_value where rdv_id = tipp_medium_rv_fk)',
                                         publicationType: '(select rdv_value from refdata_value where rdv_id = tipp_publication_type_rv_fk)',
-                                        openAccess: '(select rdv_value from refdata_value where rdv_id = tipp_open_access_rv_fk)',
                                         accessType: '(select rdv_value from refdata_value where rdv_id = tipp_access_type_rv_fk)',
                                         publisherName: 'tipp_publisher_name',
                                         subjectArea: 'tipp_subject_area',
-                                        series: 'tipp_series',
                                         volumeNumber: 'tipp_volume_number',
                                         editionStatement: 'tipp_edition_statement',
                                         firstAuthor: 'tipp_first_author',
@@ -1317,20 +1312,16 @@ class Api2Service {
 
             result.dateFirstOnline = object.dateFirstOnline ? DateUtils.getSDF_ISO().format(object.dateFirstOnline) : ""
             result.dateFirstInPrint = object.dateFirstInPrint ? DateUtils.getSDF_ISO().format(object.dateFirstInPrint) : ""
-            result.accessStartDate = object.accessStartDate ? DateUtils.getSDF_ISO().format(object.accessStartDate) : ""
-            result.accessEndDate = object.accessEndDate ? DateUtils.getSDF_ISO().format(object.accessEndDate) : ""
-            result.lastChangedExternal = object.lastChangedExternal ? DateUtils.getSDF_ISO().format(object.lastChangedExternal) : ""
+
 
             result.medium = object.medium?.value
             result.publicationType = object.publicationType?.value
-            result.openAccess = object.openAccess?.value
             result.accessType = object.accessType?.value
             result.publicationType = object.publicationType?.value
 
 
             result.publisherName = object.publisherName
             result.subjectArea = object.subjectArea
-            result.series = object.series
             result.volumeNumber = object.volumeNumber
             result.editionStatement = object.editionStatement
             result.firstAuthor = object.firstAuthor
@@ -1845,20 +1836,15 @@ class Api2Service {
 
                 result.dateFirstOnline = object.dateFirstOnline ? DateUtils.getSDF_ISO().format(object.dateFirstOnline) : ""
                 result.dateFirstInPrint = object.dateFirstInPrint ? DateUtils.getSDF_ISO().format(object.dateFirstInPrint) : ""
-                result.accessStartDate = object.accessStartDate ? DateUtils.getSDF_ISO().format(object.accessStartDate) : ""
-                result.accessEndDate = object.accessEndDate ? DateUtils.getSDF_ISO().format(object.accessEndDate) : ""
-                result.lastChangedExternal = object.lastChangedExternal ? DateUtils.getSDF_ISO().format(object.lastChangedExternal) : ""
 
                 result.medium = object.medium?.value
                 result.publicationType = object.publicationType?.value
-                result.openAccess = object.openAccess?.value
                 result.accessType = object.accessType?.value
                 result.publicationType = object.publicationType?.value
 
 
                 result.publisherName = object.publisherName
                 result.subjectArea = object.subjectArea
-                result.series = object.series
                 result.volumeNumber = object.volumeNumber
                 result.editionStatement = object.editionStatement
                 result.firstAuthor = object.firstAuthor

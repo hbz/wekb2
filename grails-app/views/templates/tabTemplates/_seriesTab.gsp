@@ -4,14 +4,6 @@
         <div class="content wekb-inline-lists">
             <dl>
                 <dt class="control-label">
-                    Series
-                </dt>
-                <dd>
-                    <semui:xEditable owner="${d}" field="series"/>
-                </dd>
-            </dl>
-            <dl>
-                <dt class="control-label">
                     Parent publication title ID
                 </dt>
                 <dd>
