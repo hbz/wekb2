@@ -649,52 +649,6 @@ class KbartImportService {
             }
         }
 
-        // KBART -> ddc -> ddcs
-        if (tippMap.containsKey('ddc')) {
-
-            if (tipp.ddcs) {
-                def ddcsIDs = tipp.ddcs.id.clone()
-                ddcsIDs.each {
-                    tipp.removeFromDdcs(RefdataValue.get(it))
-                }
-                if (!tipp.save()) {
-                    log.error("Tipp save error: ")
-                    tipp.errors.allErrors.each {
-                        println it
-                    }
-                }
-                result.changedTipp = true
-            }
-            if (tippMap.ddc) {
-                Set ddcs = tippMap.ddc.split(',')
-
-                ddcs.each { String ddc ->
-                    RefdataValue refdataValue = RefdataCategory.lookup(RCConstants.DDC, ddc)
-                    if (refdataValue && !(refdataValue in tipp.ddcs)) {
-                        tipp.addToDdcs(refdataValue)
-                    }
-                }
-                if(ddcs.size() > 0){
-                    result.changedTipp = true
-                }
-            }
-
-        }else {
-            if (tipp.ddcs) {
-                def ddcsIDs = tipp.ddcs.id.clone()
-                ddcsIDs.each {
-                    tipp.removeFromDdcs(RefdataValue.get(it))
-                }
-                if (!tipp.save()) {
-                    log.error("Tipp save error: ")
-                    tipp.errors.allErrors.each {
-                        println it
-                    }
-                }
-                result.changedTipp = true
-            }
-        }
-
 
         // KBART -> language -> language -> languages
         if (tippMap.containsKey('language')) {
@@ -953,18 +907,6 @@ class KbartImportService {
                                 // KBART -> doi_identifier  -> identifiers
                                 if (tippMap.doi_identifier) {
                                     result.changedTipp = createOrUpdateIdentifierForTipp(result, tipp, "doi", tippMap.doi_identifier, 'doi_identifier', updatePackageInfo)
-                                }
-
-                                // KBART -> ddc -> ddcs
-                                if (tippMap.ddc) {
-                                    Set ddcs = tippMap.ddc.split(',')
-
-                                    ddcs.each { String ddc ->
-                                        RefdataValue refdataValue = RefdataCategory.lookup(RCConstants.DDC, ddc)
-                                        if (refdataValue && !(refdataValue in tipp.ddcs)) {
-                                            tipp.addToDdcs(refdataValue)
-                                        }
-                                    }
                                 }
 
                                 // KBART -> language -> language -> languages
