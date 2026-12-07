@@ -311,8 +311,7 @@ class KbartImportService {
                 oldValue != newValue
         if (changed) {
             if (result.newTipp != true) {
-                createUpdateTippInfoByTippChange(tipp, update, source, property,
-                        renderObjectValue(oldValue), renderObjectValue(newValue))
+                createUpdateTippInfoByTippChange(tipp, update, source, property, renderObjectValue(oldValue), renderObjectValue(newValue))
             }
             tipp[property] = newValue
         }
@@ -362,8 +361,7 @@ class KbartImportService {
                 entry.delete(failOnError: true)
             }
             if (result.newTipp != true) {
-                createUpdateTippInfoByTippChange(tipp, update, source,
-                        "prices[${type.value}]", oldValue, '')
+                createUpdateTippInfoByTippChange(tipp, update, source, "prices[${type.value}]", oldValue, '')
             }
             return true
         }
@@ -384,8 +382,7 @@ class KbartImportService {
         new TippPrice(tipp: tipp, priceType: type, currency: currency,
                 price: amount).save(failOnError: true)
         if (result.newTipp != true) {
-            createUpdateTippInfoByTippChange(tipp, update, source,
-                    "prices[${type.value}]", oldValue, amount.toPlainString())
+            createUpdateTippInfoByTippChange(tipp, update, source, "prices[${type.value}]", oldValue, amount.toPlainString())
         }
         return true
     }
@@ -866,16 +863,6 @@ class KbartImportService {
                                 if (tippMap.package_ezb_anchor) {
                                     result.changedTipp = createOrUpdateIdentifierForTipp(result, tipp, "package_ezb_anchor", tippMap.package_ezb_anchor, 'package_ezb_anchor', updatePackageInfo)
                                 }
-
-                                /* // KBART -> zdb_id  -> identifiers['zdb']
-                                 if (tippMap.zdb_id) {
-                                     result.changedTipp = createOrUpdateIdentifierForTipp(result, tipp, IdentifierNamespace.ZDB, tippMap.zdb_id, 'zdb_id', updatePackageInfo)
-                                 }
-
-                                 // KBART -> ezb_id -> identifiers['ezb']
-                                 if (tippMap.ezb_id) {
-                                     result.changedTipp = createOrUpdateIdentifierForTipp(result, tipp, IdentifierNamespace.EZB, tippMap.ezb_id, 'ezb_id', updatePackageInfo)
-                                 }*/
 
                                 if (tipp.publicationType == RDStore.TIPP_PUBLIC_TYPE_SERIAL) {
                                     // KBART -> print_identifier-> identifiers
