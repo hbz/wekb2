@@ -15,7 +15,7 @@ import java.util.regex.Pattern
 class UrlToolkit {
 
     static final String DATESTAMP_PLACEHOLDER = "{YYYY_MM_DD}"
-    static final String DATESTAMP_REGEX = "(.*[\\W_])([\\d]{4}-[\\d]{2}-[\\d]{2})([\\W_].*)"
+    static final String DATESTAMP_REGEX = /(?<!\d)(\d{4}([-_])\d{2}\2\d{2})(?!\d)/
 
 
     static boolean urlExists(URL url){
