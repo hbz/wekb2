@@ -209,7 +209,7 @@ class KbartProcessService {
 
         final List<Map> rows = (kbartRows ?: []).collect { Map row -> new LinkedHashMap(row) }
         final boolean hasWekbStatus = rows && rows.first().containsKey('listprice_eur')
-        boolean failed = false
+        boolean failedTitleProcess = false
         int processedRows = 0
         int created = 0
         int changed = 0
@@ -234,10 +234,9 @@ class KbartProcessService {
         int failedErrorRecords = 0
 
         if (!rows) {
-            failed = true
-            importErrors << [titleID: null, tippID: null, rows: [],
-                             message: 'KBART file contains no title rows',
-                             type: RDStore.UPDATE_TYPE_FAILED_TITLE]
+            markImportAs("Kbart has only Header.", RDStore.UPDATE_STATUS_WARNING, updatePackageInfo)
+
+            return UpdatePackageInfo.get(updateInfoID)
         }
 
 
@@ -265,7 +264,7 @@ class KbartProcessService {
 
             if (!titleID) {
 
-                failed = true
+                failedTitleProcess = true
                 invalid += titleRows.size()
 
                 importErrors << [
@@ -282,7 +281,7 @@ class KbartProcessService {
                 try {
                     def validation = kbartImportValidationService.tippValidateForKbart(row)
                     if (!validation.valid) {
-                        failed = true
+                        failedTitleProcess = true
                         invalid++
                         importErrors << [titleID: titleID, tippID: null,
                                          rows: [row.rowIndex != null ? (row.rowIndex as Integer) + 1 : rows.indexOf(row) + 1],
@@ -290,11 +289,11 @@ class KbartProcessService {
                                          type: RDStore.UPDATE_TYPE_INVAILD_TITLE]
                     }
                 } catch (Exception e) {
-                    failed = true
+                    failedTitleProcess = true
                     invalid++
                     importErrors << [titleID: titleID, tippID: null,
                                      rows: [row.rowIndex != null ? (row.rowIndex as Integer) + 1 : rows.indexOf(row) + 1],
-                                     message: "Validation exception: ${e.message}",
+                                     message: "Validation exception: See log.",
                                      type: RDStore.UPDATE_TYPE_FAILED_TITLE]
                     log.error("KBART validation failed for title_id=${titleID} in row ${row.rowIndex}", e)
                 }
@@ -310,7 +309,7 @@ class KbartProcessService {
             }
         }
 
-        if (!failed) {
+        if (!failedTitleProcess) {
 
             int processedGroups = 0
             int totalUpdateGroups = groups.size()
@@ -350,7 +349,11 @@ class KbartProcessService {
                             tipp.save(failOnError: true)
 
                             if (tipp.publicationType == RDStore.TIPP_PUBLIC_TYPE_SERIAL) {
-                                kbartCoverageSyncService.createOrUpdateCoverageForTipp(tipp, buildCoverageMaps(titleRows))
+
+                                Map coverageResult = kbartCoverageSyncService.createOrUpdateCoverageForTipp(tipp, buildCoverageMaps(titleRows), processedUpdateInfo, false)
+                                if (coverageResult.created || coverageResult.deleted || coverageResult.updated) {
+                                    isChanged = true
+                                }
                             }
 
                             return [
@@ -374,12 +377,12 @@ class KbartProcessService {
                         if (outcome.removed) removed++
                     }
                 } catch (Exception e) {
-                    failed = true
+                    failedTitleProcess = true
                     importErrors << [titleID: titleID, tippID: null,
                                      rows: titleRows.collect { Map r ->
                                          r.rowIndex != null ? (r.rowIndex as Integer) + 1 : rows.indexOf(r) + 1
                                      },
-                                     message: "Title processing failed: ${e.message}",
+                                     message: "Title processing failed: See log.",
                                      type: RDStore.UPDATE_TYPE_FAILED_TITLE]
                     log.error("KBART import: failed to process title group, title_id=${titleID}", e)
                 }
@@ -397,7 +400,7 @@ class KbartProcessService {
             }
         }
 
-        if (!failed && newGroups) {
+        if (!failedTitleProcess && newGroups) {
 
             updateImportProgress(updateInfoID, 65, PROGRESS_CREATING, 0, newGroups.size())
 
@@ -441,7 +444,7 @@ class KbartProcessService {
                                     "Created TIPP ${tippID} not found in package for title_id=${titleID}")
                         }
                         if (tipp.publicationType == RDStore.TIPP_PUBLIC_TYPE_SERIAL) {
-                            kbartCoverageSyncService.createOrUpdateCoverageForTipp(tipp, buildCoverageMaps(newGroups[titleID]))
+                            kbartCoverageSyncService.createOrUpdateCoverageForTipp(tipp, buildCoverageMaps(newGroups[titleID]), processedUpdateInfo, true)
                         }
                     }
                     result
@@ -450,14 +453,14 @@ class KbartProcessService {
                 processedRows += newGroups.values().sum { it.size() } as int
                 created += createdByTitleID.size()
             } catch (Exception e) {
-                failed = true
+                failedTitleProcess = true
 
                 newGroups.each { String titleID, List<Map> titleRows ->
                     importErrors << [titleID: titleID, tippID: null,
                                      rows: titleRows.collect { Map r ->
                                          r.rowIndex != null ? (r.rowIndex as Integer) + 1 : (rows.indexOf(r) + 1)
                                      },
-                                     message: "Title creation failed: ${e.message}",
+                                     message: "Title creation failed: See log.",
                                      type: RDStore.UPDATE_TYPE_FAILED_TITLE]
                 }
                 log.error('KBART import: TIPP batch creation failed', e)
@@ -467,7 +470,7 @@ class KbartProcessService {
 
         }
 
-        if (!failed && tippDuplicates) {
+        if (!failedTitleProcess && tippDuplicates) {
 
             updateImportProgress(updateInfoID, 85, PROGRESS_DUPLICATES)
 
@@ -500,16 +503,16 @@ class KbartProcessService {
                     }
                 }
             } catch (Exception e) {
-                failed = true
+                failedTitleProcess = true
                 importErrors << [titleID: null, tippID: null, rows: [],
-                                 message: "Title duplicate cleanup failed: ${e.message}",
+                                 message: "Title duplicate cleanup failed: See log.",
                                  type: RDStore.UPDATE_TYPE_FAILED_TITLE]
                 log.error('KBART import: duplicate cleanup failed', e)
             }
             updateImportProgress(updateInfoID, 90, PROGRESS_DUPLICATES)
         }
 
-        if (!failed) {
+        if (!failedTitleProcess) {
 
             updateImportProgress(updateInfoID, 91, PROGRESS_DELETING)
 
@@ -529,10 +532,6 @@ class KbartProcessService {
                     protectedIDs.addAll(tippDuplicates)
                     List<Long> missing = existing.findAll { Long id -> !protectedIDs.contains(id) }
                     int deletedCount = 0
-
-                    println("seenTippIDs: ${seenTippIDs.size()}")
-                    println("protectedIDs: ${protectedIDs.size()}")
-                    println("missing: ${missing.size()}")
 
 
                     missing.each { Long id ->
@@ -563,9 +562,9 @@ class KbartProcessService {
                 }
                 deleted += deletedInCleanup
             } catch (Exception e) {
-                failed = true
+                failedTitleProcess = true
                 importErrors << [titleID: null, tippID: null, rows: [],
-                                 message: "Final cleanup failed: ${e.message}",
+                                 message: "Final cleanup failed: See log.",
                                  type: RDStore.UPDATE_TYPE_FAILED_TITLE]
                 log.error('KBART import: final cleanup failed', e)
             }
@@ -633,25 +632,25 @@ class KbartProcessService {
             info.countPreviouslyTippsInWekb = previouslyTipps
             info.countCurrentTipps = info.pkg.getCurrentTippCount()
             info.countDeletedTipps = info.pkg.getDeletedTippCount()
-            info.description = failed ?
+            info.description = failedTitleProcess ?
                     "Package Update failed: ${failedErrorRecords} error records saved. See Update Title Infos for details." :
                     "Package Update: " +
                             "(KbartLines: ${rows.size()}, Processed Titles in this run: ${info.countProcessedKbartRows}, " +
                             "All Titles previously: ${info.countPreviouslyTippsInWekb}, All Titles now: ${info.countCurrentTipps}, Removed Titles: 0, New All Titles: ${info.countNewTipps}, Changed All Titles: ${info.countChangedTipps}), Deleted All Titles: ${info.pkg.getDeletedTippCount()}, Invalid Titles: ${info.countInValidTipps}) "
-            if (failed) info.status = RDStore.UPDATE_STATUS_FAILED
+            if (failedTitleProcess) info.status = RDStore.UPDATE_STATUS_WARNING
             info.save(failOnError: true)
 
-            if (!failed) {
-                processedPkg.lastUpdated = new Date()
-                processedPkg.save(failOnError: true)
-                if (processedPkg.kbartSource && info.automaticUpdate) {
-                    KbartSource source = KbartSource.get(processedPkg.kbartSource.id)
-                    source.lastRun = new Date()
-                    source.lastUpdateUrl = lastUpdateURL ?: ''
-                    source.kbartHasWekbFields = hasWekbStatus
-                    source.save(failOnError: true)
-                }
+
+            processedPkg.lastUpdated = new Date()
+            processedPkg.save(failOnError: true)
+            if (processedPkg.kbartSource && info.automaticUpdate) {
+                KbartSource source = KbartSource.get(processedPkg.kbartSource.id)
+                source.lastRun = new Date()
+                source.lastUpdateUrl = lastUpdateURL ?: ''
+                source.kbartHasWekbFields = hasWekbStatus
+                source.save(failOnError: true)
             }
+
         }
         return UpdatePackageInfo.get(updateInfoID)
     }
@@ -664,61 +663,10 @@ class KbartProcessService {
         int countRows = 0
         List<Map<String, Object>> result = []
 
-        Closure markImportAs = { String description, RefdataValue status ->
-
-            final Long updateInfoID = updatePackageInfo?.id
-
-            if (!updateInfoID) {
-                throw new IllegalStateException(
-                        "Cannot mark KBART import as failed: Update Package Info has no ID"
-                )
-            }
-
-            UpdatePackageInfo.withNewTransaction {
-
-                UpdatePackageInfo info = UpdatePackageInfo.get(updateInfoID)
-
-                if (!info) {
-                    throw new IllegalStateException(
-                            "Cannot mark KBART import as failed: " +
-                                    "UpdatePackageInfo ID=${updateInfoID} not found"
-                    )
-                }
-
-                Package processedPkg = info.pkg
-
-                if (!processedPkg) {
-                    throw new IllegalStateException(
-                            "Cannot mark KBART import as failed: " +
-                                    "Package not found for UpdatePackageInfo ID=${updateInfoID}"
-                    )
-                }
-
-                String errorDescription = description ?: "Unknown KBART import error."
-
-                if (lastUpdateURL && info.automaticUpdate) {
-                    errorDescription += " File from URL: ${lastUpdateURL}"
-                }
-
-                info.description = errorDescription
-                info.status = status
-                info.endTime = new Date()
-                info.updateUrl = lastUpdateURL
-                info.countPreviouslyTippsInWekb = processedPkg.getTippCountWithoutRemoved()
-                info.countNowTippsInWekb = processedPkg.getTippCountWithoutRemoved()
-                info.countCurrentTipps = processedPkg.getCurrentTippCount()
-                info.countDeletedTipps = processedPkg.getDeletedTippCount()
-
-                info.save(failOnError: true, flush: true)
-            }
-
-            log.warn("KBART import marked as failed: " + "UpdatePackageInfo ID=${updateInfoID}, reason=${description}")
-        }
-
         if (tsvFile == null || !tsvFile.exists() || !tsvFile.isFile()) {
             log.warn("KBART file does not exist or is not a file: ${tsvFile}")
 
-            markImportAs("KBART file does not exist or is not a valid file. ", RDStore.UPDATE_STATUS_FAILED)
+            markImportAs("KBART file does not exist or is not a valid file. ", RDStore.UPDATE_STATUS_FAILED, updatePackageInfo)
 
             log.info("End KbartProcess with ${countRows} rows")
             return result
@@ -727,7 +675,7 @@ class KbartProcessService {
         if (tsvFile.length() == 0) {
             log.warn("KBART file is empty: ${lastUpdateURL}")
 
-            markImportAs("KBART file is empty. ", RDStore.UPDATE_STATUS_FAILED)
+            markImportAs("KBART file is empty. ", RDStore.UPDATE_STATUS_FAILED, updatePackageInfo)
 
             log.info("End KbartProcess with ${countRows} rows")
             return result
@@ -749,7 +697,7 @@ class KbartProcessService {
 
                 log.warn("Encoding of file is wrong. File encoding is: ${encoding}")
 
-                markImportAs("Encoding of KBART file is wrong. File encoding was: ${encoding}. AllowedEncodings: ${allowedEncodings}", RDStore.UPDATE_STATUS_FAILED)
+                markImportAs("Encoding of KBART file is wrong. File encoding was: ${encoding}. AllowedEncodings: ${allowedEncodings}", RDStore.UPDATE_STATUS_FAILED, updatePackageInfo)
 
                 log.info("End KbartProcess with ${countRows} rows")
                 return result
@@ -761,7 +709,7 @@ class KbartProcessService {
 
             log.error("Could not determine KBART encoding: ${encodingException.message}", encodingException)
 
-            markImportAs("The encoding of the KBART file could not be determined. AllowedEncodings: ${allowedEncodings}", RDStore.UPDATE_STATUS_FAILED)
+            markImportAs("The encoding of the KBART file could not be determined. AllowedEncodings: ${allowedEncodings}", RDStore.UPDATE_STATUS_FAILED, updatePackageInfo)
 
             log.info("End KbartProcess with ${countRows} rows")
             return result
@@ -788,7 +736,7 @@ class KbartProcessService {
             if (!firstLine) {
                 log.warn("KBART file has no header: ${lastUpdateURL}")
 
-                markImportAs("KBART file is empty or does not contain a header. ", RDStore.UPDATE_STATUS_FAILED)
+                markImportAs("KBART file is empty or does not contain a header. ", RDStore.UPDATE_STATUS_FAILED, updatePackageInfo)
 
                 return result
             }
@@ -798,7 +746,7 @@ class KbartProcessService {
             if (!delimiter) {
                 log.warn("No delimiter recognized: ${lastUpdateURL}")
 
-                markImportAs("Separator for the KBART file was not recognized. The following separators are recognized: tab, comma and semicolon. ", RDStore.UPDATE_STATUS_FAILED)
+                markImportAs("Separator for the KBART file was not recognized. The following separators are recognized: tab, comma and semicolon. ", RDStore.UPDATE_STATUS_FAILED, updatePackageInfo)
 
                 return result
             }
@@ -858,7 +806,7 @@ class KbartProcessService {
             if (!missingMinimumHeaders.isEmpty()) {
                 log.warn("KBART file does not have required headers: " + "${missingMinimumHeaders}")
 
-                markImportAs("KBART file does not have the required headers: ${missingMinimumHeaders.join(', ')}. ", RDStore.UPDATE_STATUS_FAILED)
+                markImportAs("KBART file does not have the required headers: ${missingMinimumHeaders.join(', ')}. ", RDStore.UPDATE_STATUS_FAILED, updatePackageInfo)
 
                 return result
             }
@@ -940,7 +888,7 @@ class KbartProcessService {
             if (countRows == 0) {
                 log.warn("KBART file contains no data rows: ${lastUpdateURL}")
 
-                markImportAs("KBART file is empty. ", RDStore.UPDATE_STATUS_FAILED)
+                markImportAs("Kbart has only Header. ", RDStore.UPDATE_STATUS_WARNING, updatePackageInfo)
 
                 return result
             }
@@ -952,7 +900,7 @@ class KbartProcessService {
 
         } catch (Exception exception) {
             log.error("Error by KbartProcess: ${exception.message}", exception)
-            markImportAs("An error occurred while processing the KBART file. More information can be seen in the system log. ", RDStore.UPDATE_STATUS_FAILED)
+            markImportAs("An error occurred while processing the KBART file. More information can be seen in the system log. ", RDStore.UPDATE_STATUS_FAILED, updatePackageInfo)
 
         } finally {
             if (parser != null) {
@@ -1234,6 +1182,60 @@ class KbartProcessService {
 
             info.save(failOnError: true, flush: true)
         }
+    }
+
+    private void markImportAs(String description, RefdataValue status, UpdatePackageInfo updatePackageInfo, String lastUpdateURL = null){
+
+        final Long updateInfoID = updatePackageInfo?.id
+
+        if (!updateInfoID) {
+            throw new IllegalStateException(
+                    "Cannot mark KBART import as failed: Update Package Info has no ID"
+            )
+        }
+
+        UpdatePackageInfo.withNewTransaction {
+
+            UpdatePackageInfo info = UpdatePackageInfo.get(updateInfoID)
+
+            if (!info) {
+                throw new IllegalStateException(
+                        "Cannot mark KBART import as failed: " +
+                                "UpdatePackageInfo ID=${updateInfoID} not found"
+                )
+            }
+
+            Package processedPkg = info.pkg
+
+            if (!processedPkg) {
+                throw new IllegalStateException(
+                        "Cannot mark KBART import as failed: " +
+                                "Package not found for UpdatePackageInfo ID=${updateInfoID}"
+                )
+            }
+
+            String errorDescription = description ?: "Unknown KBART import error."
+
+            if (lastUpdateURL && info.automaticUpdate) {
+                errorDescription += " File from URL: ${lastUpdateURL}"
+            }
+
+            if (lastUpdateURL && info.automaticUpdate) {
+                info.updateUrl = lastUpdateURL
+            }
+
+            info.description = errorDescription
+            info.status = status
+            info.endTime = new Date()
+            info.countPreviouslyTippsInWekb = processedPkg.getTippCountWithoutRemoved()
+            info.countNowTippsInWekb = processedPkg.getTippCountWithoutRemoved()
+            info.countCurrentTipps = processedPkg.getCurrentTippCount()
+            info.countDeletedTipps = processedPkg.getDeletedTippCount()
+
+            info.save(failOnError: true, flush: true)
+        }
+
+        log.warn("KBART import marked as failed: " + "UpdatePackageInfo ID=${updateInfoID}, reason=${description}")
     }
 
 }

@@ -46,37 +46,33 @@ class SendAdminInfosJob {
         }else {
 
             String currentServer = ServerUtils.getCurrentServer()
-            String subjectSystemPraefix = (currentServer == ServerUtils.SERVER_PROD) ? "" : (ServerUtils.getCurrentServerSystemId() + " - ")
+            String subjectSystemPraefix = currentServer == ServerUtils.SERVER_PROD ? "" : "${ServerUtils.getCurrentServerSystemId()} - "
             String mailSubject = subjectSystemPraefix + "we:kb Manage Package Update Jobs"
 
-            List<UpdatePackageInfo> autoUpdates = UpdatePackageInfo.executeQuery("from UpdatePackageInfo where automaticUpdate = true and status = :status and dateCreated > (CURRENT_DATE-1) and pkg.status = :pkgStatus order by pkg.name", [pkgStatus: RDStore.KBC_STATUS_CURRENT, status: RDStore.UPDATE_STATUS_FAILED])
+            Date yesterday = Date.from(Instant.now().minus(1, ChronoUnit.DAYS))
 
-            autoUpdates.groupBy { it.pkg.provider }.each {
+            List<UpdatePackageInfo> autoUpdates = UpdatePackageInfo.executeQuery("""from UpdatePackageInfo upi
+                                where upi.automaticUpdate = true and upi.status in (:status) and upi.dateCreated > :yesterday and upi.pkg.status = :pkgStatus
+                                order by upi.dateCreated
+                                """, [pkgStatus: RDStore.KBC_STATUS_CURRENT, status   : [RDStore.UPDATE_STATUS_FAILED, RDStore.UPDATE_STATUS_WARNING], yesterday: yesterday])
 
-                List<UpdatePackageInfo> filteredAutoUpdates = []
-                LocalDateTime today = LocalDateTime.now()
-                LocalDateTime yesterday = today.minusDays(1)
-                it.value.each { UpdatePackageInfo updatePackageInfo ->
-                    if (updatePackageInfo.dateCreated.toInstant().atZone(ZoneId.systemDefault()).toLocalDateTime() > yesterday) {
-                        filteredAutoUpdates << updatePackageInfo
+            autoUpdates.groupBy { it.pkg.provider }.each { provider, updates ->
+
+                List<UpdatePackageInfo> failedUpdates = updates.findAll {it.status == RDStore.UPDATE_STATUS_FAILED}
+
+                List<UpdatePackageInfo> warningUpdates = updates.findAll {it.status == RDStore.UPDATE_STATUS_WARNING}
+
+                String newMailSubject = "${mailSubject} (${provider.name}): " + "${failedUpdates.size()} Failed, " + "${warningUpdates.size()} Warnings"
+
+                try {
+                    mailService.sendMail {
+                        to "wekb@hbz-nrw.de", "moetez.djebeniani@hbz-nrw.de"
+                        from "wekb Server <wekb-managePackageUpdateJobs@wekbServer>"
+                        subject newMailSubject
+                        html(view: "/mailTemplate/html/packageUpdateJobsMail", model: [provider      : provider, failedUpdates : failedUpdates, warningUpdates: warningUpdates])
                     }
-                }
-
-                String newMailSubject = mailSubject + " (${it.key.name}): ${filteredAutoUpdates.size()}"
-                if(filteredAutoUpdates.size()) {
-
-                    filteredAutoUpdates = filteredAutoUpdates.sort {it.dateCreated}
-                     try {
-                         mailService.sendMail {
-                             to "wekb@hbz-nrw.de", "moetez.djebeniani@hbz-nrw.de"
-                             from "wekb Server <wekb-managePackageUpdateJobs@wekbServer>"
-                             subject newMailSubject
-                             html(view: "/mailTemplate/html/packageUpdateJobsMail", model: [autoUpdates: filteredAutoUpdates])
-                         }
-                     } catch (Exception e) {
-                         String eMsg = e.message
-                         log.error("SendAdminInfosJob - sendPackageUpdateInfos() :: Unable to perform email due to exception ${eMsg}")
-                     }
+                } catch (Exception e) {
+                    log.error("SendAdminInfosJob - sendPackageUpdateInfos() :: Unable to send email for provider ${provider.name}", e)
                 }
             }
         }
