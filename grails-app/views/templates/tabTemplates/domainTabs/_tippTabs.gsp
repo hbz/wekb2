@@ -14,9 +14,6 @@
         <semui:tabsItemWithoutLink tab="subjectArea">
             Subject Area
         </semui:tabsItemWithoutLink>
-        <semui:tabsItemWithoutLink tab="series">
-            Series
-        </semui:tabsItemWithoutLink>
         <semui:tabsItemWithoutLink tab="prices" counts="${d.prices.size()}">
             Prices
         </semui:tabsItemWithoutLink>
@@ -45,8 +42,6 @@
               model="${[d: d, activeTab: (d.publicationType?.value != 'Serial')]}"/>
 
     <g:render template="/templates/tabTemplates/subjectAreaTab" model="${[d: d]}"/>
-
-    <g:render template="/templates/tabTemplates/seriesTab" model="${[d: d]}"/>
 
     <g:render template="/templates/tabTemplates/pricesTab" model="${[d: d]}"/>
 

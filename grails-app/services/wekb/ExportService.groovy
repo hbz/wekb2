@@ -1017,7 +1017,7 @@ class ExportService {
                                         package_wekb_uuid: 'pkg_uuid as package_wekb_uuid',
                                         //ill_indicator: "null as ill_indicator",
                                         preceding_publication_title_id: "tipp_preceding_publication_title_id as preceding_publication_title_id",
-                                        superceding_publication_title_id: "tipp_superseding_publication_title_id as superceding_publication_title_id",
+                                        //superceding_publication_title_id: "tipp_superseding_publication_title_id as superceding_publication_title_id",
                                         embargo_info: 'tcs_embargo as embargo_info']
 
 

@@ -218,6 +218,31 @@
             </dd>
         </dl>
 
+        <dl>
+            <dt class="control-label">
+                Parent publication title ID
+            </dt>
+            <dd>
+                <semui:xEditable owner="${d}" field="parentPublicationTitleId"/>
+            </dd>
+        </dl>
+        %{--<dl>
+            <dt class="control-label">
+                Superseding publication title ID
+            </dt>
+            <dd>
+                <semui:xEditable owner="${d}" field="supersedingPublicationTitleId"/>
+            </dd>
+        </dl>--}%
+        <dl>
+            <dt class="control-label">
+                Preceding publication title ID
+            </dt>
+            <dd>
+                <semui:xEditable owner="${d}" field="precedingPublicationTitleId"/>
+            </dd>
+        </dl>
+
         <sec:ifAnyGranted roles="ROLE_ADMIN">
             <dl>
                 <dt class="control-label">

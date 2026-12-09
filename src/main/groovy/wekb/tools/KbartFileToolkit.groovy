@@ -619,10 +619,10 @@ class KbartFileToolkit {
                 .trim()
                 .toLowerCase(Locale.ROOT)
 
-        if (normalized == 'superceding_publication_title_id') {
+   /*     if (normalized == 'superceding_publication_title_id') {
 
             return 'superseding_publication_title_id'
-        }
+        }*/
 
         return normalized ?: null
     }
