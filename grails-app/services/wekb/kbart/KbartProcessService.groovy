@@ -691,7 +691,7 @@ class KbartProcessService {
             info.countCurrentTipps = info.pkg.getCurrentTippCount()
             info.countDeletedTipps = info.pkg.getDeletedTippCount()
             info.description = failedTitleProcess ?
-                    "Package completed with warnings:: ${failedErrorRecords} error records saved. See Update Title Infos for details." :
+                    "Package completed with warnings: ${failedErrorRecords} error records saved. See Update Title Infos for details." :
                     "Package Update: " +
                             "(KbartLines: ${rows.size()}, Processed Titles in this run: ${info.countProcessedKbartRows}, " +
                             "All Titles previously: ${info.countPreviouslyTippsInWekb}, All Titles now: ${info.countCurrentTipps}, Removed Titles: ${info.countRemovedTipps}, New All Titles: ${info.countNewTipps}, Changed All Titles: ${info.countChangedTipps}), Deleted All Titles: ${info.pkg.getDeletedTippCount()}, Invalid Titles: ${info.countInValidTipps}) "
@@ -1088,9 +1088,7 @@ class KbartProcessService {
         final Long updateInfoID = updatePackageInfo?.id
 
         if (!updateInfoID) {
-            throw new IllegalStateException(
-                    "Cannot mark KBART import as failed: Update Package Info has no ID"
-            )
+            throw new IllegalStateException("Cannot mark KBART import as failed: Update Package Info has no ID")
         }
 
         UpdatePackageInfo.withNewTransaction {
@@ -1098,19 +1096,13 @@ class KbartProcessService {
             UpdatePackageInfo info = UpdatePackageInfo.get(updateInfoID)
 
             if (!info) {
-                throw new IllegalStateException(
-                        "Cannot mark KBART import as failed: " +
-                                "UpdatePackageInfo ID=${updateInfoID} not found"
-                )
+                throw new IllegalStateException("Cannot mark KBART import as failed: UpdatePackageInfo ID=${updateInfoID} not found")
             }
 
             Package processedPkg = info.pkg
 
             if (!processedPkg) {
-                throw new IllegalStateException(
-                        "Cannot mark KBART import as failed: " +
-                                "Package not found for UpdatePackageInfo ID=${updateInfoID}"
-                )
+                throw new IllegalStateException("Cannot mark KBART import as failed: Package not found for UpdatePackageInfo ID=${updateInfoID}")
             }
 
             String errorDescription = description ?: "Unknown KBART import error."
@@ -1134,7 +1126,7 @@ class KbartProcessService {
             info.save(failOnError: true, flush: true)
         }
 
-        log.warn("KBART import marked as failed: " + "UpdatePackageInfo ID=${updateInfoID}, reason=${description}")
+        log.warn("KBART import marked as ${status.value_en}: " + "UpdatePackageInfo ID=${updateInfoID}, reason=${description}")
     }
 
 }

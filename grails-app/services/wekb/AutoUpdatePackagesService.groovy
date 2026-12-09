@@ -301,33 +301,25 @@ class AutoUpdatePackagesService {
                 )
             }
 
-            List rows = kbartProcessService.kbartProcess(
-                    file,
-                    lastUpdateURL,
-                    info
-            )
+            List rows = kbartProcessService.kbartProcess(file, lastUpdateURL, info)
 
             if (!rows) {
 
-                UpdatePackageInfo current =
-                        UpdatePackageInfo.withNewSession {
+                boolean preserveStatus = UpdatePackageInfo.withNewSession {
 
                             UpdatePackageInfo.withNewTransaction {
 
-                                UpdatePackageInfo.get(infoID)
+                                UpdatePackageInfo current = UpdatePackageInfo.get(infoID)
+
+                                if (!current) {
+                                    throw new IllegalStateException("UpdatePackageInfo not found: ${infoID}")
+                                }
+
+                                return current.status?.id in [RDStore.UPDATE_STATUS_FAILED.id, RDStore.UPDATE_STATUS_WARNING.id]
                             }
                         }
 
-                if (!current) {
-
-                    throw new IllegalStateException(
-                            "UpdatePackageInfo not found: ${infoID}"
-                    )
-                }
-
-                // Preserve the status already set by KbartProcessService.
-                if (!(current.status in [RDStore.UPDATE_STATUS_FAILED, RDStore.UPDATE_STATUS_WARNING])) {
-
+                if (!preserveStatus) {
                     finishAutoInfo(infoID, RDStore.UPDATE_STATUS_FAILED, 'The KBART file contains no rows.', lastUpdateURL)
                 }
 
@@ -353,10 +345,14 @@ class AutoUpdatePackagesService {
                 throw new IllegalStateException('KBART import returned no UpdatePackageInfo.')
             }
 
-            if (result.status != RDStore.UPDATE_STATUS_SUCCESSFUL) {
+            Long resultStatusId = UpdatePackageInfo.withNewSession {
+                UpdatePackageInfo.withNewTransaction {
+                    UpdatePackageInfo.get(infoID)?.status?.id
+                }
+            }
 
-                log.warn("KBART import completed with status ${result.status?.value} for package ${pkgID}; source hash will not be updated.")
-
+            if (resultStatusId != RDStore.UPDATE_STATUS_SUCCESSFUL.id) {
+                log.warn("KBART import was not fully successful for package ${pkgID}; source hash will not be updated.")
                 return
             }
         } catch (Exception e) {
