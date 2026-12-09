@@ -1,7 +1,6 @@
 package wekb.kbart
 
 import grails.gorm.transactions.NotTransactional
-import org.hibernate.Session
 import org.hibernate.SessionFactory
 import wekb.Identifier
 import wekb.IdentifierNamespace
@@ -16,11 +15,9 @@ import wekb.helper.IdentiferNamespaceStore
 import wekb.helper.RDStore
 import grails.gorm.transactions.Transactional
 import grails.util.Holders
-import org.mozilla.universalchardet.UniversalDetector
-import java.nio.ByteBuffer
-import java.nio.charset.CharacterCodingException
+import wekb.tools.KbartFileToolkit
+import java.nio.charset.Charset
 import java.nio.charset.CodingErrorAction
-import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
@@ -81,7 +78,6 @@ class KbartProcessService {
             "doi_identifier",
             "subject_area",
             "language",
-            "status",
             "listprice_eur",
             "listprice_usd",
             "listprice_gbp",
@@ -90,18 +86,26 @@ class KbartProcessService {
             "package_isil",
             "package_isci",
             "ill_indicator",
-            "title_gokb_uuid",
-            "package_gokb_uuid",
             "title_wekb_uuid",
             "package_wekb_uuid"
     ] as Set<String>
 
-    Set<String> allowedEncodings = [
-            "UTF-8",
-            "WINDOWS-1252",
-            "UTF-16LE",
-            "UTF-16BE",
-    ] as Set<String>
+    static final Set<String> WEKB_HEADERS = [
+            'medium',
+            'doi_identifier',
+            'subject_area',
+            'language',
+            'listprice_eur',
+            'listprice_usd',
+            'listprice_gbp',
+            'monograph_parent_collection_title',
+            'package_ezb_anchor',
+            'package_isil',
+            'package_isci',
+            'ill_indicator',
+            'title_wekb_uuid',
+            'package_wekb_uuid'
+    ].toSet().asImmutable()
 
     @NotTransactional
     void kbartImportManual(Package pkg, File tsvFile){
@@ -148,6 +152,20 @@ class KbartProcessService {
 
         try {
             kbartRows = kbartProcess(tsvFile, lastUpdateURL, updatePackageInfo)
+
+            updatePackageInfo = UpdatePackageInfo.withNewSession {
+                UpdatePackageInfo.get(updatePackageInfoID)
+            }
+
+            if (!updatePackageInfo) {
+
+                throw new IllegalStateException("UpdatePackageInfo not found: ${updatePackageInfoID}")
+            }
+
+            if (updatePackageInfo.status == RDStore.UPDATE_STATUS_FAILED) {
+
+                return
+            }
 
             if (kbartRows.size() > 0) {
                 String fPathSource = '/tmp/wekb/kbartImportTmp'
@@ -196,19 +214,49 @@ class KbartProcessService {
     }
 
     @NotTransactional
-    UpdatePackageInfo kbartImportProcess(List kbartRows, Package pkg, String lastUpdateURL, UpdatePackageInfo updatePackageInfo) {
+    UpdatePackageInfo kbartImportProcess(List kbartRows, Package pkg, String lastUpdateURL, UpdatePackageInfo updatePackageInfo, String currentFileHash = null) {
+
         if (!pkg?.id || !updatePackageInfo?.id) {
-            throw new IllegalArgumentException('Package and UpdatePackageInfo must be persisted before starting the import')
+            throw new IllegalArgumentException(
+                    'Package and UpdatePackageInfo must be persisted before starting the import'
+            )
         }
 
         final Long pkgID = pkg.id
-        final Long platformID = pkg.nominalPlatform?.id
-        if (!platformID) throw new IllegalArgumentException('Package has no platform')
-
         final Long updateInfoID = updatePackageInfo.id
 
-        final List<Map> rows = (kbartRows ?: []).collect { Map row -> new LinkedHashMap(row) }
-        final boolean hasWekbStatus = rows && rows.first().containsKey('listprice_eur')
+        KbartFileToolkit.checkInterrupted()
+
+        boolean importAlreadyFailed =
+                UpdatePackageInfo.withNewTransaction {
+
+                    UpdatePackageInfo info =
+                            UpdatePackageInfo.get(updateInfoID)
+
+                    if (!info) {
+                        throw new IllegalStateException(
+                                "UpdatePackageInfo not found: ${updateInfoID}"
+                        )
+                    }
+
+                    return info.status == RDStore.UPDATE_STATUS_FAILED
+                }
+
+        if (importAlreadyFailed) {
+            return UpdatePackageInfo.withNewSession {
+                UpdatePackageInfo.get(updateInfoID)
+            }
+        }
+
+        final Long platformID = pkg.nominalPlatform?.id
+
+        if (!platformID) {
+            throw new IllegalArgumentException(
+                    'Package has no platform'
+            )
+        }
+
+        final List<Map> rows = kbartRows ?: []
         boolean failedTitleProcess = false
         int processedRows = 0
         int created = 0
@@ -216,7 +264,6 @@ class KbartProcessService {
         int removed = 0
         int deleted = 0
         int invalid = 0
-        int rowIndex = 0
 
 
         int previouslyTipps = TitleInstancePackagePlatform.executeQuery(
@@ -242,6 +289,9 @@ class KbartProcessService {
 
         Map<String, List<Map>> groups = new LinkedHashMap<>()
         rows.eachWithIndex { Map row, int index ->
+
+            KbartFileToolkit.checkInterrupted()
+
             String titleID = row.title_id?.toString()?.trim()
             String key = titleID ? "title:${titleID}" : "missing:${index}"
             if (!groups.containsKey(key)) groups[key] = []
@@ -254,6 +304,9 @@ class KbartProcessService {
         updateImportProgress(updateInfoID, 0, PROGRESS_VALIDATING)
 
         groups.each { String key, List<Map> titleRows ->
+
+            KbartFileToolkit.checkInterrupted()
+
             String titleID = titleRows.first().title_id?.toString()?.trim()
 
             List<Integer> rowNumbers = titleRows.collect { Map row ->
@@ -315,6 +368,9 @@ class KbartProcessService {
             int totalUpdateGroups = groups.size()
 
             groups.each { String key, List<Map> titleRows ->
+
+                KbartFileToolkit.checkInterrupted()
+
                 String titleID = titleRows.first().title_id.toString().trim()
                 try {
                     Map outcome = TitleInstancePackagePlatform.withNewSession {
@@ -478,6 +534,9 @@ class KbartProcessService {
                 TitleInstancePackagePlatform.withNewTransaction {
                     UpdatePackageInfo processedUpdateInfo = UpdatePackageInfo.get(updateInfoID)
                     tippDuplicates.findAll { Long id -> !seenTippIDs.contains(id) }.each { Long id ->
+
+                        KbartFileToolkit.checkInterrupted()
+
                         TitleInstancePackagePlatform duplicate = TitleInstancePackagePlatform.get(id)
                         if (duplicate && duplicate.pkg.id == pkgID && duplicate.status != RDStore.KBC_STATUS_REMOVED) {
                             String previousStatus = duplicate.status.value
@@ -605,7 +664,7 @@ class KbartProcessService {
             }
         }
 
-        updateImportProgress(updateInfoID, 100, PROGRESS_COMPLETED)
+        //updateImportProgress(updateInfoID, 100, PROGRESS_COMPLETED)
 
         int countExistingTippsAfterImport = TitleInstancePackagePlatform.executeQuery(
                 "select count(*) from TitleInstancePackagePlatform tipp where " +
@@ -618,7 +677,6 @@ class KbartProcessService {
             UpdatePackageInfo info = UpdatePackageInfo.get(updateInfoID)
             Package processedPkg = Package.get(pkgID)
             info.endTime = new Date()
-            info.kbartHasWekbFields = hasWekbStatus
             info.updateUrl = lastUpdateURL
             info.onlyRowsWithLastChanged = false
             info.countKbartRows = rows.size()
@@ -633,10 +691,10 @@ class KbartProcessService {
             info.countCurrentTipps = info.pkg.getCurrentTippCount()
             info.countDeletedTipps = info.pkg.getDeletedTippCount()
             info.description = failedTitleProcess ?
-                    "Package Update failed: ${failedErrorRecords} error records saved. See Update Title Infos for details." :
+                    "Package completed with warnings:: ${failedErrorRecords} error records saved. See Update Title Infos for details." :
                     "Package Update: " +
                             "(KbartLines: ${rows.size()}, Processed Titles in this run: ${info.countProcessedKbartRows}, " +
-                            "All Titles previously: ${info.countPreviouslyTippsInWekb}, All Titles now: ${info.countCurrentTipps}, Removed Titles: 0, New All Titles: ${info.countNewTipps}, Changed All Titles: ${info.countChangedTipps}), Deleted All Titles: ${info.pkg.getDeletedTippCount()}, Invalid Titles: ${info.countInValidTipps}) "
+                            "All Titles previously: ${info.countPreviouslyTippsInWekb}, All Titles now: ${info.countCurrentTipps}, Removed Titles: ${info.countRemovedTipps}, New All Titles: ${info.countNewTipps}, Changed All Titles: ${info.countChangedTipps}), Deleted All Titles: ${info.pkg.getDeletedTippCount()}, Invalid Titles: ${info.countInValidTipps}) "
             if (failedTitleProcess) info.status = RDStore.UPDATE_STATUS_WARNING
             info.save(failOnError: true)
 
@@ -647,7 +705,12 @@ class KbartProcessService {
                 KbartSource source = KbartSource.get(processedPkg.kbartSource.id)
                 source.lastRun = new Date()
                 source.lastUpdateUrl = lastUpdateURL ?: ''
-                source.kbartHasWekbFields = hasWekbStatus
+                source.kbartHasWekbFields = info.kbartHasWekbFields
+
+                if (currentFileHash) {
+                    source.kbartFileHash = currentFileHash
+                }
+
                 source.save(failOnError: true)
             }
 
@@ -681,38 +744,25 @@ class KbartProcessService {
             return result
         }
 
-        Set<String> minimumKbartStandard = [
-                "publication_title",
-                "title_url",
-                "title_id"
-        ] as Set<String>
-
-        String encoding = null
+        String encoding
 
         try {
 
-            encoding = determineEncoding(tsvFile)
-
-            if (!encoding || !allowedEncodings.contains(encoding)) {
-
-                log.warn("Encoding of file is wrong. File encoding is: ${encoding}")
-
-                markImportAs("Encoding of KBART file is wrong. File encoding was: ${encoding}. AllowedEncodings: ${allowedEncodings}", RDStore.UPDATE_STATUS_FAILED, updatePackageInfo)
-
-                log.info("End KbartProcess with ${countRows} rows")
-                return result
-            }
-
+            KbartFileToolkit.checkInterrupted()
+            encoding = KbartFileToolkit.validateEncoding(tsvFile)
             log.debug("Detected KBART encoding: ${encoding}")
 
-        } catch (Exception encodingException) {
+        } catch (Exception e) {
 
-            log.error("Could not determine KBART encoding: ${encodingException.message}", encodingException)
+            if (Thread.currentThread().isInterrupted() || e instanceof InterruptedException) {
+                throw e
+            }
 
-            markImportAs("The encoding of the KBART file could not be determined. AllowedEncodings: ${allowedEncodings}", RDStore.UPDATE_STATUS_FAILED, updatePackageInfo)
+            log.error("Could not determine KBART encoding: ${e.message}", e)
 
-            log.info("End KbartProcess with ${countRows} rows")
-            return result
+            markImportAs(e.message ?: 'Unable to determine KBART file encoding.', RDStore.UPDATE_STATUS_FAILED, updatePackageInfo, lastUpdateURL)
+
+            return []
         }
 
         Reader reader = null
@@ -720,18 +770,7 @@ class KbartProcessService {
 
         try {
 
-            String firstLine
-
-            tsvFile.withReader(encoding) { BufferedReader bufferedReader ->
-                String currentLine
-
-                while ((currentLine = bufferedReader.readLine()) != null) {
-                    if (!currentLine.trim().isEmpty()) {
-                        firstLine = currentLine
-                        break
-                    }
-                }
-            }
+            String firstLine = KbartFileToolkit.readFirstNonEmptyLine(tsvFile, encoding)
 
             if (!firstLine) {
                 log.warn("KBART file has no header: ${lastUpdateURL}")
@@ -741,7 +780,7 @@ class KbartProcessService {
                 return result
             }
 
-            String delimiter = getDelimiter(firstLine)
+            String delimiter = KbartFileToolkit.getDelimiter(firstLine)
 
             if (!delimiter) {
                 log.warn("No delimiter recognized: ${lastUpdateURL}")
@@ -751,7 +790,7 @@ class KbartProcessService {
                 return result
             }
 
-            char delimiterChar = resolveKbartDelimiter(delimiter)
+            char delimiterChar = KbartFileToolkit.resolveKbartDelimiter(delimiter)
 
             CSVFormat format = CSVFormat.DEFAULT.builder().setDelimiter(delimiterChar)
                     .setQuote(null)
@@ -762,46 +801,44 @@ class KbartProcessService {
                     .setTrim(false)
                     .build()
 
-            reader = tsvFile.newInputStream().newReader(encoding)
+            def decoder = Charset.forName(encoding)
+                    .newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+
+            reader = new BufferedReader(
+                    new InputStreamReader(
+                            tsvFile.newInputStream(),
+                            decoder
+                    )
+            )
+
             parser = format.parse(reader)
 
-            Map<String, Integer> columnIndexes = [:]
+            Map<String, Integer> columnIndexes =
+                    new LinkedHashMap<>()
 
-            parser.headerMap.each {
+            parser.headerNames.eachWithIndex {
                 String originalHeader,
-                Integer columnIndex ->
+                int columnIndex ->
 
-                    String normalizedHeader = normalizeKbartHeader(originalHeader)
+                    String normalizedHeader = KbartFileToolkit.normalizeKbartHeader(originalHeader)
 
                     if (!normalizedHeader) {
-                        log.debug(
-                                "Ignoring empty KBART header at column ${columnIndex}"
-                        )
                         return
                     }
 
                     if (columnIndexes.containsKey(normalizedHeader)) {
-                        log.warn(
-                                "Duplicate KBART header '${normalizedHeader}' " +
-                                        "at column ${columnIndex}; " +
-                                        "the first occurrence will be used"
-                        )
+
+                        log.warn("Duplicate KBART header '${normalizedHeader}' at column ${columnIndex}; the first occurrence will be used.")
+
                         return
                     }
 
                     columnIndexes[normalizedHeader] = columnIndex
             }
 
-            Set<String> missingMinimumHeaders = [] as Set<String>
-
-            minimumKbartStandard.each { String requiredHeader ->
-                String normalizedRequiredHeader =
-                        normalizeKbartHeader(requiredHeader)
-
-                if (!columnIndexes.containsKey(normalizedRequiredHeader)) {
-                    missingMinimumHeaders << normalizedRequiredHeader
-                }
-            }
+            Set<String> missingMinimumHeaders = KbartFileToolkit.REQUIRED_KBART_HEADERS.findAll {!columnIndexes.containsKey(it)} as Set<String>
 
             if (!missingMinimumHeaders.isEmpty()) {
                 log.warn("KBART file does not have required headers: " + "${missingMinimumHeaders}")
@@ -817,11 +854,34 @@ class KbartProcessService {
                 }
             }
 
-            int expectedColumnCount = parser.headerMap.size()
+            int expectedColumnCount = parser.headerNames.size()
             int importedRows = 0
             int skippedRows = 0
 
+            boolean hasWekbFields = columnIndexes.keySet().any {
+                WEKB_HEADERS.contains(it)
+            }
+
+            UpdatePackageInfo.withNewTransaction {
+
+                UpdatePackageInfo info =
+                        UpdatePackageInfo.get(updatePackageInfo.id)
+
+                if (!info) {
+                    throw new IllegalStateException(
+                            "UpdatePackageInfo not found: ${updatePackageInfo.id}"
+                    )
+                }
+
+                info.kbartHasWekbFields = hasWekbFields
+
+                info.save(failOnError: true, flush: true)
+            }
+
             parser.each { CSVRecord record ->
+
+                KbartFileToolkit.checkInterrupted()
+
                 countRows++
 
                 if (record.size() != expectedColumnCount) {
@@ -899,9 +959,13 @@ class KbartProcessService {
                             "${skippedRows} rows skipped")
 
         } catch (Exception exception) {
-            log.error("Error by KbartProcess: ${exception.message}", exception)
-            markImportAs("An error occurred while processing the KBART file. More information can be seen in the system log. ", RDStore.UPDATE_STATUS_FAILED, updatePackageInfo)
+            result.clear()
 
+            log.error("Error by KbartProcess: ${exception.message}", exception)
+
+            markImportAs("An error occurred while processing the KBART file. More information can be seen in the system log.", RDStore.UPDATE_STATUS_FAILED, updatePackageInfo, lastUpdateURL)
+
+            return []
         } finally {
             if (parser != null) {
                 try {
@@ -927,39 +991,7 @@ class KbartProcessService {
         return dateToConvert ? dateToConvert.toInstant().atZone(ZoneId.systemDefault()).toLocalDate() : null
     }
 
-    private String getDelimiter(String line) {
-        log.debug("Getting delimiter for line: ${line}")
-        int maxCount = 0
-        String delimiter
-        if (line) {
 
-            if (line.startsWith("\uFEFF")) {
-                line = line.substring(1)
-            }
-
-            for (String prop : ['comma', 'semicolon', 'tab']) {
-                int num = line.count(resolver.get(prop).toString())
-                if (maxCount < num) {
-                    maxCount = num
-                    delimiter = prop
-                }
-            }
-
-        }
-        log.debug("delimiter is: ${delimiter}")
-
-        if(delimiter){
-            delimiter = resolver.get(delimiter)
-        }
-
-        return delimiter
-    }
-
-    static def resolver = [
-            'comma'      : ',',
-            'semicolon'  : ';',
-            'tab'        : '\t',
-    ]
 
     def cleanUpUpdateInfosTables(Package pkg){
         log.info("cleanUpUpdateInfosTables for ${pkg.name} (${pkg.id})")
@@ -993,37 +1025,7 @@ class KbartProcessService {
 
     }
 
-    private static char resolveKbartDelimiter(String delimiter) {
-        if (!delimiter) {
-            throw new IllegalArgumentException(
-                    "Delimiter must not be null or empty"
-            )
-        }
 
-        if (delimiter == "\\t" || delimiter == "\t") {
-            return '\t' as char
-        }
-
-        return delimiter.charAt(0)
-    }
-
-    private static String normalizeKbartHeader(String header) {
-        if (header == null) {
-            return null
-        }
-
-        String normalized = header
-                .replaceFirst(/^\uFEFF/, "")
-                .replace("\u0000", "")
-                .trim()
-                .toLowerCase(Locale.ROOT)
-
-        if (normalized == "superceding_publication_title_id") {
-            return "superseding_publication_title_id"
-        }
-
-        return normalized ?: null
-    }
 
     private static String cleanKbartValue(String value) {
         if (value == null) {
@@ -1036,109 +1038,6 @@ class KbartProcessService {
                 .trim()
 
         return cleaned ?: null
-    }
-
-
-    static String determineEncoding(File file) {
-
-        // BOM prüfen
-        byte[] bom = new byte[4]
-
-        int bytesRead = file.withInputStream { InputStream inputStream ->
-            inputStream.read(bom)
-        }
-
-        // UTF-8 BOM: EF BB BF
-        if (bytesRead >= 3 &&
-                (bom[0] & 0xFF) == 0xEF &&
-                (bom[1] & 0xFF) == 0xBB &&
-                (bom[2] & 0xFF) == 0xBF) {
-
-            return "UTF-8"
-        }
-
-        // UTF-16 LE BOM: FF FE
-        if (bytesRead >= 2 &&
-                (bom[0] & 0xFF) == 0xFF &&
-                (bom[1] & 0xFF) == 0xFE) {
-
-            return "UTF-16LE"
-        }
-
-        // UTF-16 BE BOM: FE FF
-        if (bytesRead >= 2 &&
-                (bom[0] & 0xFF) == 0xFE &&
-                (bom[1] & 0xFF) == 0xFF) {
-
-            return "UTF-16BE"
-        }
-
-
-        if (isValidUtf8(file)) {
-            return "UTF-8"
-        }
-
-
-        // Fallback: UniversalDetector
-        String detectedEncoding
-
-        file.withInputStream { InputStream inputStream ->
-            detectedEncoding = UniversalDetector.detectCharset(inputStream)
-        }
-
-        return normalizeEncoding(detectedEncoding)
-    }
-
-
-    private static boolean isValidUtf8(File file) {
-
-        def decoder = StandardCharsets.UTF_8.newDecoder()
-
-        decoder.onMalformedInput(CodingErrorAction.REPORT)
-        decoder.onUnmappableCharacter(CodingErrorAction.REPORT)
-
-        try {
-            decoder.decode(ByteBuffer.wrap(file.bytes))
-            return true
-        }
-        catch (CharacterCodingException ignored) {
-            return false
-        }
-    }
-
-
-    private static String normalizeEncoding(String encoding) {
-
-        if (!encoding) {
-            return null
-        }
-
-        String normalized = encoding.trim().toUpperCase(Locale.ROOT)
-
-        switch (normalized) {
-
-            case "UTF8":
-            case "UTF-8":
-                return "UTF-8"
-            case "ASCII":
-            case "US-ASCII":
-                return "US-ASCII"
-
-            case "CP1252":
-            case "WINDOWS-1252":
-                return "WINDOWS-1252"
-
-            case "UTF16LE":
-            case "UTF-16LE":
-                return "UTF-16LE"
-
-            case "UTF16BE":
-            case "UTF-16BE":
-                return "UTF-16BE"
-
-            default:
-                return normalized
-        }
     }
 
     private List<Map> buildCoverageMaps(List<Map> titleRows) {
@@ -1216,9 +1115,9 @@ class KbartProcessService {
 
             String errorDescription = description ?: "Unknown KBART import error."
 
-            if (lastUpdateURL && info.automaticUpdate) {
+           /* if (lastUpdateURL && info.automaticUpdate) {
                 errorDescription += " File from URL: ${lastUpdateURL}"
-            }
+            }*/
 
             if (lastUpdateURL && info.automaticUpdate) {
                 info.updateUrl = lastUpdateURL

@@ -1,7 +1,6 @@
 package wekb
 
 import grails.util.Holders
-import groovy.sql.GroovyRowResult
 import groovy.sql.Sql
 import wekb.ConcurrencyManagerService.Job
 import wekb.auth.User
@@ -19,6 +18,7 @@ import org.hibernate.Session
 import org.hibernate.SessionFactory
 import org.springframework.security.access.annotation.Secured
 import wekb.system.FTControl
+import wekb.tools.FtpConnectToolKit
 import wekb.utils.DateUtils
 import wekb.utils.LoggingService
 
@@ -43,7 +43,6 @@ class AdminController {
   SessionFactory sessionFactory
   GenericOIDService genericOIDService
   ExecutorService executorService
-  FtpConnectService ftpConnectService
   DeletionService deletionService
   SearchService searchService
   LaserService laserService
@@ -1278,7 +1277,7 @@ class AdminController {
     log.info("ftpTest")
 
     if(params.serverAddress && params.username && params.password) {
-      ftpConnectService.ftpConnectionTest(params.serverAddress, params.username, params.password)
+      FtpConnectToolKit.ftpConnectionTest(params.serverAddress, params.username, params.password)
     }
     
   }

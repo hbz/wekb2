@@ -3,19 +3,17 @@ package wekb
 import groovy.sql.GroovyRowResult
 import groovy.sql.Sql
 import org.apache.poi.ooxml.POIXMLProperties
-import org.apache.poi.ss.usermodel.CellStyle
 import org.apache.poi.xssf.usermodel.XSSFCellStyle
 import org.apache.poi.xssf.usermodel.XSSFDataFormat
 import org.apache.poi.xssf.usermodel.XSSFFont
 import wekb.helper.BeanStore
-import wekb.tools.UrlToolkit
+import wekb.tools.FtpConnectToolKit
+import wekb.tools.KbartFileToolkit
+import wekb.tools.HttpConnectToolkit
 import wekb.helper.RCConstants
 import wekb.helper.RDStore
 import grails.gorm.transactions.Transactional
 import grails.util.Holders
-import org.apache.commons.io.FileUtils
-import org.apache.poi.ss.usermodel.Cell
-import org.apache.poi.ss.usermodel.Row
 import org.apache.poi.ss.util.CellRangeAddressList
 import org.apache.poi.xssf.usermodel.XSSFDataValidation
 import org.apache.poi.xssf.usermodel.XSSFDataValidationConstraint
@@ -25,7 +23,6 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook
 import org.hibernate.Session
 
 import javax.sql.DataSource
-import java.nio.file.Files
 import java.text.SimpleDateFormat
 
 import org.apache.commons.csv.CSVFormat
@@ -40,12 +37,11 @@ import org.apache.poi.xssf.streaming.SXSSFWorkbook
 class ExportService {
 
     DateFormatService dateFormatService
-    FtpConnectService ftpConnectService
 
     public void exportOriginalKBART(def outputStream, Package pkg) {
 
         if(pkg.kbartSource && (pkg.kbartSource.lastUpdateUrl || pkg.kbartSource.url)){
-            if((UrlToolkit.containsDateStamp(pkg.kbartSource.url) || UrlToolkit.containsDateStampPlaceholder(pkg.kbartSource.url)) && pkg.kbartSource.lastUpdateUrl){
+            if((HttpConnectToolkit.containsDateStamp(pkg.kbartSource.url)) && pkg.kbartSource.lastUpdateUrl){
                 File file = kbartFromUrl(pkg.kbartSource.lastUpdateUrl)
                 if(file)
                 outputStream << file.bytes
@@ -56,7 +52,7 @@ class ExportService {
             }
             outputStream.close()
         }else if (pkg.kbartSource && pkg.kbartSource.ftpServerUrl) {
-            File file = ftpConnectService.ftpConnectAndGetFile(pkg.kbartSource)
+            File file = FtpConnectToolKit.ftpConnectAndGetFile(pkg.kbartSource)
             if(file)
                 outputStream << file.bytes
             outputStream.close()
@@ -115,122 +111,94 @@ class ExportService {
         }
     }
 
-    private File kbartFromUrl(String urlString, UpdatePackageInfo updatePackageInfo = null) throws Exception{
-        File file
-        URL url = new URL(urlString)
-        File folder = new File("/tmp/wekb/kbartExport")
-        log.info("kbartFromUrl: "+urlString)
-        String fileName = folder.absolutePath.concat(File.separator).concat(urlStringToFileString(url.toExternalForm()))
-        fileName = fileName.split("\\?")[0]
-        HttpURLConnection connection
-        try {
-            connection = (HttpURLConnection) url.openConnection()
-            connection.addRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:123.0) Gecko/20100101 Firefox/123.0")
-            // Setzen von Timeouts zur Vermeidung von hängenden Threads
-            connection.setConnectTimeout(30000) // 30 Sekunden Verbindungstimeout
-            connection.setReadTimeout(120000) // 120 Sekunden Lesetimeout
+    File kbartFromUrl(String urlString) throws Exception {
 
-        }
-        catch (IOException e) {
-            log.error("URL Connection was not established." + ${e.message})
-            e.printStackTrace()
-            if(updatePackageInfo) {
-                UpdatePackageInfo.withTransaction {
-                    updatePackageInfo.description = "URL Connection was not established."
-                    updatePackageInfo.status = RDStore.UPDATE_STATUS_FAILED
-                    updatePackageInfo.endTime = new Date()
-                    updatePackageInfo.updateUrl = connection.getURL()
-                    updatePackageInfo.countPreviouslyTippsInWekb = updatePackageInfo.pkg.getTippCountWithoutRemoved()
-                    updatePackageInfo.countNowTippsInWekb = updatePackageInfo.pkg.getTippCountWithoutRemoved()
-                    updatePackageInfo.countCurrentTipps = updatePackageInfo.pkg.getCurrentTippCount()
-                    updatePackageInfo.countDeletedTipps = updatePackageInfo.pkg.getDeletedTippCount()
-                    updatePackageInfo.save()
-                }
-            }
-            return file
-        }
-        try {
-            connection.connect()
-        } catch (Exception e) {
-            log.error("Problem with connection of Server with kbart source server: ${e.message}")
-            e.printStackTrace()
-            if(updatePackageInfo) {
-                UpdatePackageInfo.withTransaction {
-                    updatePackageInfo.description = "Problem with connection with kbart source server."
-                    updatePackageInfo.status = RDStore.UPDATE_STATUS_FAILED
-                    updatePackageInfo.endTime = new Date()
-                    updatePackageInfo.updateUrl = connection.getURL()
-                    updatePackageInfo.countPreviouslyTippsInWekb = updatePackageInfo.pkg.getTippCountWithoutRemoved()
-                    updatePackageInfo.countNowTippsInWekb = updatePackageInfo.pkg.getTippCountWithoutRemoved()
-                    updatePackageInfo.countCurrentTipps = updatePackageInfo.pkg.getCurrentTippCount()
-                    updatePackageInfo.countDeletedTipps = updatePackageInfo.pkg.getDeletedTippCount()
-                    updatePackageInfo.save()
-                }
-            }
-            return file
-        }
-        connection = UrlToolkit.resolveRedirects(connection, 5)
+        URL url = HttpConnectToolkit.getURLWithProtocol(urlString)
 
-        log.debug("connection.getResponseCode(): "+connection.getResponseCode())
-        try {
-            if (connection.getResponseCode() == HttpURLConnection.HTTP_OK) {
-                file = new File(fileName)
-                byte[] content = getByteContent(connection.getInputStream())
-                //InputStream inputStream = new ByteArrayInputStream(content)
-                FileUtils.copyInputStreamToFile(new ByteArrayInputStream(content), file)
-                // copy content to local file
-                //Files.write(file.toPath(), content)
-            } else {
-                if(updatePackageInfo) {
-                    UpdatePackageInfo.withTransaction {
-                        updatePackageInfo.description = "Server returned HTTP response code: " + connection.getResponseCode()
-                        updatePackageInfo.status = RDStore.UPDATE_STATUS_FAILED
-                        updatePackageInfo.endTime = new Date()
-                        updatePackageInfo.updateUrl = connection.getURL()
-                        updatePackageInfo.countPreviouslyTippsInWekb = updatePackageInfo.pkg.getTippCountWithoutRemoved()
-                        updatePackageInfo.countNowTippsInWekb = updatePackageInfo.pkg.getTippCountWithoutRemoved()
-                        updatePackageInfo.countCurrentTipps = updatePackageInfo.pkg.getCurrentTippCount()
-                        updatePackageInfo.countDeletedTipps = updatePackageInfo.pkg.getDeletedTippCount()
-                        updatePackageInfo.save()
-                    }
-                }
-            }
-        } catch (Exception e) {
-            log.error("Problem with kbart file of kbart source server: ${e.message}")
-            e.printStackTrace()
-            if(updatePackageInfo) {
-                UpdatePackageInfo.withTransaction {
-                    updatePackageInfo.description = "Problem with kbart file of kbart source server."
-                    updatePackageInfo.status = RDStore.UPDATE_STATUS_FAILED
-                    updatePackageInfo.endTime = new Date()
-                    updatePackageInfo.updateUrl = connection.getURL()
-                    updatePackageInfo.countPreviouslyTippsInWekb = updatePackageInfo.pkg.getTippCountWithoutRemoved()
-                    updatePackageInfo.countNowTippsInWekb = updatePackageInfo.pkg.getTippCountWithoutRemoved()
-                    updatePackageInfo.countCurrentTipps = updatePackageInfo.pkg.getCurrentTippCount()
-                    updatePackageInfo.countDeletedTipps = updatePackageInfo.pkg.getDeletedTippCount()
-                    updatePackageInfo.save()
-                }
-            }
-            return file
+        if (!url) {
+            throw new IllegalArgumentException('Invalid KBART source URL.')
         }
 
-        return file
+        final int maximumAttempts = 3
+
+        final long maximumSize = KbartFileToolkit.DEFAULT_MAX_FILE_SIZE
+
+        for (int attempt = 1; attempt <= maximumAttempts; attempt++) {
+
+            HttpURLConnection connection = null
+
+            File file = null
+
+            boolean successful = false
+
+            try {
+
+                KbartFileToolkit.checkInterrupted()
+
+                connection = HttpConnectToolkit.openDownloadConnection(url)
+
+                int responseCode = connection.responseCode
+
+                if (responseCode != HttpURLConnection.HTTP_OK) {
+                    throw new HttpConnectToolkit.HttpStatusException(responseCode)
+                }
+
+                String contentType = connection.contentType?.toLowerCase(Locale.ROOT)
+
+                if (contentType?.startsWith('text/html') || contentType?.startsWith('application/xhtml+xml')) {
+                    throw new IOException('Server returned HTML instead of a KBART file.')
+                }
+
+                long expectedLength = connection.contentLengthLong
+
+                if (expectedLength > maximumSize) {
+                    throw new IOException('KBART file exceeds maximum allowed size.')
+                }
+
+                file = KbartFileToolkit.createTemporaryFile(KbartFileToolkit.determineFileSuffix(connection.URL.path, contentType))
+
+                connection.inputStream.withCloseable {
+                    InputStream input ->
+                        KbartFileToolkit.copyStreamToFile(input, file, maximumSize)
+                }
+
+                KbartFileToolkit.validateFile(file, expectedLength, maximumSize)
+
+                successful = true
+
+                return file
+
+            } catch (Exception e) {
+
+                if (Thread.currentThread().isInterrupted() || !HttpConnectToolkit.isRetryableDownloadError(e) || attempt >= maximumAttempts) {
+                    throw e
+                }
+                log.debug("Retrying KBART download from ${url.host}. Attempt ${attempt + 1} of ${maximumAttempts}.")
+
+            } finally {
+
+                connection?.disconnect()
+
+                if (!successful) {
+                    KbartFileToolkit.deleteTemporaryFile(file)
+                }
+            }
+
+            try {
+
+                Thread.sleep(1000L * attempt)
+
+            } catch (InterruptedException e) {
+
+                Thread.currentThread().interrupt()
+
+                throw e
+            }
+        }
+
+        throw new IOException('KBART download failed after maximum attempts.')
     }
 
-    byte[] getByteContent(InputStream inputStream){
-        ByteArrayOutputStream baos = new ByteArrayOutputStream()
-        byte[] buf = new byte[4096]
-        int n = 0
-        while ((n = inputStream.read(buf)) >= 0){
-            baos.write(buf, 0, n)
-        }
-        baos.toByteArray()
-    }
-
-
-    static String urlStringToFileString(String url){
-        url.replace("://", "_").replace(".", "_").replace("/", "_")
-    }
 
     def exportPackageBatchImportTemplate(def outputStream) {
 
@@ -628,7 +596,6 @@ class ExportService {
         outputStream.flush()
         outputStream.close()
     }
-
 
     void exportPackagesAsTsv(OutputStream outputStream, List<Package> packages) {
 
@@ -1201,4 +1168,5 @@ class ExportService {
 
         cell.setCellStyle(style)
     }
+
 }

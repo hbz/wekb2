@@ -3,35 +3,30 @@ package wekb
 import grails.core.GrailsApplication
 import grails.gorm.transactions.NotTransactional
 import grails.plugins.mail.MailService
-import org.apache.commons.io.FileUtils
 import wekb.kbart.KbartProcessService
-import wekb.tools.UrlToolkit
 import wekb.helper.RDStore
 import grails.gorm.transactions.Transactional
-import org.apache.commons.lang.StringUtils
+import wekb.tools.FileCheck
+import wekb.tools.FtpConnectToolKit
 import wekb.utils.ServerUtils
 
-import java.time.LocalDate
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.concurrent.ExecutorService
-
 import groovyx.gpars.GParsPool
+import wekb.tools.HttpConnectToolkit
+import wekb.tools.KbartFileToolkit
 
-import java.util.regex.Matcher
+import java.util.zip.ZipException
+
+import javax.net.ssl.SSLException
 
 @Transactional
 class AutoUpdatePackagesService {
-    
-    FtpConnectService ftpConnectService
-    FileCheckService fileCheckService
+
     KbartProcessService kbartProcessService
     GrailsApplication grailsApplication
     MailService mailService
     ExportService exportService
 
     static final THREAD_POOL_SIZE = 4
-    private static boolean started = false
 
     @NotTransactional
     void findPackageToUpdateOnAutoUpdate() {
@@ -90,21 +85,6 @@ class AutoUpdatePackagesService {
         log.info("findPackageToUpdateOnAutoUpdate: finished after ${System.currentTimeMillis() - startedAt} ms")
     }
 
-    static List<URL> getUpdateUrls(String url, Date lastProcessingDate, Date packageCreationDate) {
-        String newUrl = url ? url.replace(' ', '%20') : ''
-        if (lastProcessingDate == null) {
-            lastProcessingDate = packageCreationDate
-        }
-        if (StringUtils.isEmpty(newUrl) || lastProcessingDate == null) {
-            return new ArrayList<URL>()
-        }
-        if (UrlToolkit.containsDateStamp(newUrl) || UrlToolkit.containsDateStampPlaceholder(newUrl)) {
-            return UrlToolkit.getUpdateUrlList(newUrl, lastProcessingDate.toInstant().atZone(ZoneId.systemDefault()).toLocalDate())
-        } else {
-            return Arrays.asList(new URL(newUrl))
-        }
-    }
-
     /**
      * Background entry point: use IDs across thread/transaction boundaries.
      */
@@ -120,6 +100,8 @@ class AutoUpdatePackagesService {
         Date startTime = new Date()
         Long infoID = null
         String lastUpdateURL = ''
+        File file = null
+        String currentFileHash = null
 
         try {
             Map state = Package.withNewTransaction {
@@ -143,110 +125,239 @@ class AutoUpdatePackagesService {
                 createAutoUpdateInfo(pkgID, state.status, state.error, true)
                 return
             }
-
             infoID = createAutoUpdateInfo(pkgID, RDStore.UPDATE_STATUS_SUCCESSFUL, 'Starting package update.', false, startTime)
             lastUpdateURL = state.lastUpdateUrl ?: state.url ?: ''
 
-            File file = null
+
             boolean fromFTP = state.method == RDStore.KS_DSMETHOD_FTP
             boolean fromURL = state.method == RDStore.KS_DSMETHOD_HTTP_URL
 
-            if (fromFTP) {
-                updateAutoInfo(infoID, [updateFromFTP: true, lastUpdateUrl: null, updateUrl: null])
-                if (!state.ftpServerUrl) {
-                    finishAutoInfo(infoID, RDStore.UPDATE_STATUS_FAILED, 'No FTP server URL defined in the package source.', lastUpdateURL)
-                    return
-                }
-                KbartSource source = KbartSource.withNewTransaction { KbartSource.get(state.sourceID) }
-                file = ftpConnectService.ftpConnectAndGetFile(source)
-                if (!file) {
-                    finishAutoInfo(infoID, RDStore.UPDATE_STATUS_FAILED, 'No KBART file found on FTP server.', lastUpdateURL)
-                    return
-                }
-            } else if (fromURL) {
-                updateAutoInfo(infoID, [updateFromURL: true, lastUpdateUrl: lastUpdateURL])
-                if (!state.url) {
-                    finishAutoInfo(infoID, RDStore.UPDATE_STATUS_FAILED, 'No URL defined in the package source.', lastUpdateURL)
-                    return
-                }
+            try {
 
-                List<URL> updateUrls
-                if (state.tippCount == 0 || !state.lastRun) {
-                    Date dateFromUrl = getDateFromUrl(state.url)
-                    updateUrls = dateFromUrl ? getUpdateUrls(state.url, dateFromUrl, state.sourceDate) : [new URL(state.url.replace(' ', '%20'))]
-                } else {
-                    String baseUrl = ((UrlToolkit.containsDateStamp(state.url) || UrlToolkit.containsDateStampPlaceholder(state.url)) && state.lastUpdateUrl) ? state.lastUpdateUrl : state.url
-                    updateUrls = getUpdateUrls(baseUrl, state.lastRun, state.sourceDate)
-                }
+                KbartFileToolkit.checkInterrupted()
 
-                List<URL> candidates = (updateUrls ?: []).reverse()
-                if (state.lastUpdateUrl && !candidates.any { it.toString() == state.lastUpdateUrl }) {
-                    candidates << new URL(state.lastUpdateUrl.replace(' ', '%20'))
-                }
-                for (URL candidate : candidates) {
-                    lastUpdateURL = candidate.toString()
-                    try {
-                        UpdatePackageInfo info = UpdatePackageInfo.withNewTransaction { UpdatePackageInfo.get(infoID) }
-                        file = exportService.kbartFromUrl(lastUpdateURL, info)
-                        if (file?.length() > 0) break
-                    } catch (Exception e) {
-                        log.warn("Cannot download KBART file from ${lastUpdateURL}: ${e.message}")
+                if (fromFTP) {
+
+                    lastUpdateURL = null
+
+                    updateAutoInfo(infoID, [updateFromFTP: true, updateFromURL: false, lastUpdateUrl: null, updateUrl: null])
+
+                    if (!state.ftpServerUrl?.trim()) {
+                        throw new IOException('No FTP server URL defined in the package source.')
                     }
-                }
-                updateAutoInfo(infoID, [lastUpdateUrl: lastUpdateURL])
-                if (!file || file.length() == 0) {
-                    finishAutoInfo(infoID, RDStore.UPDATE_STATUS_FAILED, 'No KBART file found by URL.', lastUpdateURL)
-                    return
-                }
-                if (lastUpdateURL.toLowerCase().contains('.zip')) {
-                    file = storeZipContentToFile(file)
+
+                    KbartSource source = KbartSource.withNewTransaction {
+                        KbartSource.get(state.sourceID)
+                    }
+
+                    if (!source) {
+                        throw new IOException('KBART source no longer exists.')
+                    }
+
+                    file = downloadAndPrepareKbartFile {FtpConnectToolKit.ftpConnectAndGetFile(source)}
+
+                } else if (fromURL) {
+
+                    updateAutoInfo(infoID, [updateFromURL: true, updateFromFTP: false, lastUpdateUrl: lastUpdateURL])
+
+                    String sourceUrl = HttpConnectToolkit.normalizeUrl(state.url)
+
+                    if (!sourceUrl) {
+                        throw new IOException('No URL defined in the package source.')
+                    }
+
+                    List<URL> candidates = HttpConnectToolkit.buildKbartUrlCandidates(sourceUrl, state.lastUpdateUrl, state.tippCount == 0 ? null : state.lastRun, state.sourceDate)
+
+                    if (!candidates) {
+
+                        throw new IOException('No valid KBART URL candidates found.')
+                    }
+
+                    List<String> downloadErrors = []
+
+                    for (URL candidate : candidates) {
+
+                        KbartFileToolkit.checkInterrupted()
+
+                        lastUpdateURL = candidate.toExternalForm()
+
+                        try {
+
+                            file = downloadAndPrepareKbartFile {exportService.kbartFromUrl(candidate.toExternalForm())}
+
+                            break
+
+                        } catch (Exception e) {
+
+                            if (isKbartProcessingInterrupted(e)) {
+                                throw e
+                            }
+
+                            String message = "${getKbartProcessingErrorMessage(e)}"
+                            downloadErrors.add(message)
+                            log.debug(message)
+                        }
+                    }
+
+                    updateAutoInfo(infoID, [lastUpdateUrl: lastUpdateURL])
+
                     if (!file) {
-                        finishAutoInfo(infoID, RDStore.UPDATE_STATUS_FAILED, 'No text file found in ZIP archive.', lastUpdateURL)
-                        return
+
+                        String errorMessage = 'No valid KBART file found by URL.'
+
+                        if (downloadErrors) {
+                            errorMessage += '\n' + downloadErrors.join('\n')
+                        }
+                        throw new IOException(errorMessage)
+                    }
+
+                } else {
+
+                    throw new IOException('Default supply method is not configured.')
+                }
+
+                // Final technical validation before further processing.
+                KbartFileToolkit.checkInterrupted()
+
+                KbartFileToolkit.validateFile(file)
+
+                KbartSource source = KbartSource.withNewTransaction {
+                    KbartSource.get(state.sourceID)
+                }
+
+                if (!source) {
+
+                    throw new IOException('KBART source no longer exists.')
+                }
+
+                currentFileHash = FileCheck.computeHash(file)
+
+                if (!FileCheck.hasFileChanged(source, currentFileHash)) {
+                    KbartSource.withNewTransaction {
+
+                        KbartSource processedSource = KbartSource.get(state.sourceID)
+
+                        if (processedSource) {
+                            processedSource.lastRun = new Date()
+                            processedSource.save(failOnError: true)
+                        }
+                    }
+
+                    finishAutoInfo(infoID, RDStore.UPDATE_STATUS_INFO, 'No changes in file; same file as last update.', lastUpdateURL)
+                    KbartFileToolkit.deleteTemporaryFile(file)
+                    file = null
+
+                    return
+                }
+
+            } catch (Exception e) {
+
+                KbartFileToolkit.deleteTemporaryFile(file)
+                file = null
+                boolean interrupted = isKbartProcessingInterrupted(e)
+                String errorMessage
+
+                if (interrupted) {
+                    errorMessage = 'KBART processing interrupted.'
+
+                } else if (e instanceof FtpConnectToolKit.FtpDownloadException) {
+
+                    errorMessage = 'FTP KBART download failed.\n' + FtpConnectToolKit.getFtpErrorMessage(e)
+
+                } else {
+
+                    errorMessage = getKbartProcessingErrorMessage(e)
+                }
+
+                log.error("KBART package update failed. Package ID: ${pkgID}. Error: ${e}")
+
+                try {
+
+                    finishAutoInfo(infoID, RDStore.UPDATE_STATUS_FAILED, errorMessage, lastUpdateURL)
+
+                } finally {
+
+                    if (interrupted) {
+
+                        Thread.currentThread().interrupt()
                     }
                 }
-            } else {
-                finishAutoInfo(infoID, RDStore.UPDATE_STATUS_FAILED, 'Default supply method is not configured.', lastUpdateURL)
+
                 return
             }
 
-            KbartSource source = KbartSource.withNewTransaction { KbartSource.get(state.sourceID) }
-            if (!fileCheckService.hasFileChanged(source, file)) {
-                finishAutoInfo(infoID, RDStore.UPDATE_STATUS_INFO, 'No changes in file; same file as last update.', lastUpdateURL)
-                // Preserve the existing no-change scheduling behavior.
-                KbartSource.withNewTransaction {
-                    KbartSource processedSource = KbartSource.get(state.sourceID)
-                    if (processedSource) {
-                        processedSource.lastRun = new Date()
-                        processedSource.save(failOnError: true)
-                    }
-                }
-                return
+
+            KbartFileToolkit.checkInterrupted()
+
+            UpdatePackageInfo info = UpdatePackageInfo.withNewTransaction {
+
+                UpdatePackageInfo.get(infoID)
             }
 
-            UpdatePackageInfo info = UpdatePackageInfo.withNewTransaction { UpdatePackageInfo.get(infoID) }
-            List rows = kbartProcessService.kbartProcess(file, lastUpdateURL, info)
+            if (!info) {
+
+                throw new IllegalStateException(
+                        "UpdatePackageInfo not found: ${infoID}"
+                )
+            }
+
+            List rows = kbartProcessService.kbartProcess(
+                    file,
+                    lastUpdateURL,
+                    info
+            )
+
             if (!rows) {
-                UpdatePackageInfo current = UpdatePackageInfo.withNewTransaction { UpdatePackageInfo.get(infoID) }
-                if (current?.status != RDStore.UPDATE_STATUS_FAILED) {
+
+                UpdatePackageInfo current =
+                        UpdatePackageInfo.withNewSession {
+
+                            UpdatePackageInfo.withNewTransaction {
+
+                                UpdatePackageInfo.get(infoID)
+                            }
+                        }
+
+                if (!current) {
+
+                    throw new IllegalStateException(
+                            "UpdatePackageInfo not found: ${infoID}"
+                    )
+                }
+
+                // Preserve the status already set by KbartProcessService.
+                if (!(current.status in [RDStore.UPDATE_STATUS_FAILED, RDStore.UPDATE_STATUS_WARNING])) {
+
                     finishAutoInfo(infoID, RDStore.UPDATE_STATUS_FAILED, 'The KBART file contains no rows.', lastUpdateURL)
                 }
+
                 return
             }
 
-            Package pkg = Package.withNewTransaction { Package.get(pkgID) }
-            UpdatePackageInfo result = kbartProcessService.kbartImportProcess(rows, pkg, lastUpdateURL, info)
-            if (!result || result.status == RDStore.UPDATE_STATUS_FAILED) {
-                log.warn("KBART import failed for package ${pkgID}; source hash will not be updated")
-                return
+            KbartFileToolkit.checkInterrupted()
+
+            Package pkg = Package.withNewTransaction {
+
+                Package.get(pkgID)
             }
 
-            String newHash = fileCheckService.computeHash(file)
-            KbartSource.withNewTransaction {
-                KbartSource processedSource = KbartSource.get(state.sourceID)
-                if (!processedSource) throw new IllegalStateException("KBART source not found: ${state.sourceID}")
-                processedSource.kbartFileHash = newHash
-                processedSource.save(failOnError: true)
+            if (!pkg) {
+
+                throw new IllegalStateException("Package not found: ${pkgID}")
+            }
+
+            UpdatePackageInfo result = kbartProcessService.kbartImportProcess(rows, pkg, lastUpdateURL, info, currentFileHash)
+
+            if (!result) {
+
+                throw new IllegalStateException('KBART import returned no UpdatePackageInfo.')
+            }
+
+            if (result.status != RDStore.UPDATE_STATUS_SUCCESSFUL) {
+
+                log.warn("KBART import completed with status ${result.status?.value} for package ${pkgID}; source hash will not be updated.")
+
+                return
             }
         } catch (Exception e) {
             log.error("Error by startAutoPackageUpdate for package ${pkgID}", e)
@@ -261,14 +372,29 @@ class AutoUpdatePackagesService {
             throw e
         } finally {
             try {
+
                 Package.withNewTransaction {
+
                     Package processedPkg = Package.get(pkgID)
-                    if (processedPkg) kbartProcessService.cleanUpUpdateInfosTables(processedPkg)
+
+                    if (processedPkg) {
+
+                        kbartProcessService.cleanUpUpdateInfosTables(processedPkg)
+                    }
                 }
+
             } catch (Exception cleanupError) {
+
                 log.error("Cannot clean up update logs for package ${pkgID}", cleanupError)
+
+            } finally {
+
+                KbartFileToolkit.deleteTemporaryFile(file)
+
+                log.info(
+                        "End startAutoPackageUpdate Package ID=${pkgID}"
+                )
             }
-            log.info("End startAutoPackageUpdate Package ID=${pkgID}")
         }
     }
 
@@ -324,22 +450,6 @@ class AutoUpdatePackagesService {
         }
     }
 
-    File storeZipContentToFile(File zipFIle) {
-        File folder = new File("/tmp/wekb/kbartExport")
-        File file
-        def zf = new java.util.zip.ZipFile(zipFIle)
-        zf.entries().findAll { !it.directory }.each {
-            log.debug("storeZipContentToFile: fileName -> "+it.name)
-            if(it.name.contains('.txt')){
-                String fileName = folder.absolutePath.concat(File.separator)
-                String safeFileName = it.name.replaceAll("[\\\\/:*?\"<>|]", "_")
-                file = new File(fileName.concat(safeFileName))
-                byte[] content = exportService.getByteContent(zf.getInputStream(it))
-                FileUtils.copyInputStreamToFile(new ByteArrayInputStream(content), file)
-            }
-        }
-        return file
-    }
 
     @NotTransactional
     void lookupForSuccessfullUpdate(Package pkg) {
@@ -348,7 +458,7 @@ class AutoUpdatePackagesService {
             return
         }
 
-        List<URL> updateUrls = getUrlsForUpdate(pkg)
+        List<URL> updateUrls = HttpConnectToolkit.getUpdateUrlList(pkg)
 
         log.info("Got updateUrls: ${updateUrls}")
 
@@ -379,36 +489,7 @@ class AutoUpdatePackagesService {
     }
 
 
-    List<URL> getUrlsForUpdate(Package pkg) {
-
-        String url = pkg.kbartSource.url
-
-        // Paket wurde noch nie erfolgreich aktualisiert
-        if (pkg.getTippCount() == 0 || !pkg.kbartSource.lastRun) {
-
-            Date dateFromUrl = getDateFromUrl(url)
-
-            if (dateFromUrl) {
-                return getUpdateUrls(url, dateFromUrl, pkg.dateCreated)
-            }
-
-            return [new URL(url.replace(' ', '%20'))]
-        }
-
-        // Paket enthält bereits Daten
-        String updateUrl = url
-
-        if ((UrlToolkit.containsDateStamp(url) || UrlToolkit.containsDateStampPlaceholder(url)) && pkg.kbartSource.lastUpdateUrl) {
-            updateUrl = pkg.kbartSource.lastUpdateUrl
-        }
-
-        Date dateFromUrl = getDateFromUrl(updateUrl)
-
-        return getUpdateUrls(updateUrl, dateFromUrl, pkg.dateCreated)
-    }
-
-
-    String findSuccessfulUpdateUrl(List<URL> urls) {
+    private String findSuccessfulUpdateUrl(List<URL> urls) {
 
         if (!urls) {
             return null
@@ -435,31 +516,188 @@ class AutoUpdatePackagesService {
         return null
     }
 
+    private File downloadAndPrepareKbartFile(
+            Closure<File> downloadAction) throws Exception {
 
-    Date getDateFromUrl(String url) {
+        File downloadedFile = null
 
-        if (!url || !UrlToolkit.containsDateStamp(url)) {
-            return null
-        }
+        File processedFile = null
 
-        Matcher matcher = (url =~ /(\d{4}[-_]\d{2}[-_]\d{2})/)
-
-        if (!matcher.find()) {
-            return null
-        }
+        boolean successful = false
 
         try {
-            String dateString = matcher.group(1).replace('_', '-')
 
-            LocalDate localDate = LocalDate.parse(dateString, DateTimeFormatter.ISO_LOCAL_DATE)
+            KbartFileToolkit.checkInterrupted()
 
-            return Date.from(localDate.atStartOfDay(ZoneId.systemDefault()).toInstant())
+            downloadedFile = downloadAction.call()
 
-        } catch (Exception e) {
-            log.warn("Could not parse date from URL '${url}': ${e.message}")
-            return null
+            KbartFileToolkit.checkInterrupted()
+
+            processedFile = KbartFileToolkit.prepareKbartFile(downloadedFile)
+
+            KbartFileToolkit.checkInterrupted()
+
+            successful = true
+
+            return processedFile
+
+        } finally {
+
+            // Delete the original download if processing failed
+            // or if a ZIP archive was extracted.
+            if (!successful || downloadedFile != processedFile) {
+
+                KbartFileToolkit.deleteTemporaryFile(downloadedFile)
+            }
+
+            // Delete a separately processed file on failure.
+            if (!successful && processedFile != downloadedFile) {
+
+                KbartFileToolkit.deleteTemporaryFile(processedFile)
+            }
         }
     }
 
 
+    private static String getKbartProcessingErrorMessage(Throwable e) {
+
+        if (!e) {
+            return 'Unknown KBART processing error.'
+        }
+
+        if (isKbartProcessingInterrupted(e)) {
+
+            return 'KBART processing interrupted.'
+        }
+
+        if (e instanceof FtpConnectToolKit.FtpDownloadException) {
+
+            return FtpConnectToolKit.getFtpErrorMessage(e)
+        }
+
+        if (e instanceof HttpConnectToolkit.BlockedUrlException) {
+
+            return 'HTTP connection blocked by SSRF protection. ' +
+                    'Access to non-public network addresses is prohibited.'
+        }
+
+        if (e instanceof HttpConnectToolkit.HttpStatusException) {
+
+            switch (e.statusCode) {
+
+                case 401:
+                    return 'HTTP authentication required. (401)'
+
+                case 403:
+                    return 'HTTP access forbidden. (403)'
+
+                case 404:
+                    return 'KBART file not found. (404)'
+
+                case 408:
+                    return 'HTTP request timed out. (408)'
+
+                case 410:
+                    return 'KBART file is no longer available. (410)'
+
+                case 429:
+                    return 'HTTP rate limit exceeded. (429)'
+
+                case 500:
+                    return 'HTTP internal server error. (500)'
+
+                case 502:
+                    return 'HTTP bad gateway. (502)'
+
+                case 503:
+                    return 'HTTP service unavailable. (503)'
+
+                case 504:
+                    return 'HTTP gateway timeout. (504)'
+
+                default:
+                    return "HTTP request failed. (${e.statusCode})"
+            }
+        }
+
+        if (e instanceof UnknownHostException) {
+
+            return 'Unable to resolve remote hostname.'
+        }
+
+        if (e instanceof SocketTimeoutException) {
+
+            return 'Connection or data transfer timed out.'
+        }
+
+        if (e instanceof ConnectException) {
+
+            return 'Unable to establish remote connection.'
+        }
+
+        if (e instanceof NoRouteToHostException) {
+
+            return 'Remote host is unreachable.'
+        }
+
+        if (e instanceof SSLException) {
+
+            return 'SSL/TLS connection failed.'
+        }
+
+        if (e instanceof ProtocolException) {
+
+            return 'HTTP protocol or redirect processing failed.'
+        }
+
+        if (e instanceof ZipException) {
+
+            return 'Invalid or corrupted ZIP archive.'
+        }
+
+        if (e instanceof EOFException) {
+
+            return e.message ?:
+                    'Incomplete KBART file transfer.'
+        }
+
+        if (e instanceof SocketException) {
+
+            return 'Remote network connection failed.'
+        }
+
+        if (e instanceof IOException ||
+                e instanceof IllegalArgumentException) {
+
+            return e.message ?:
+                    'KBART file processing failed.'
+        }
+
+        return "Unexpected KBART processing error: " +
+                "${e.class.simpleName}."
+    }
+
+
+    private static boolean isKbartProcessingInterrupted(Throwable e) {
+
+        if (Thread.currentThread().isInterrupted()) {
+            return true
+        }
+
+        Set<Throwable> visited = Collections.newSetFromMap(new IdentityHashMap<Throwable, Boolean>())
+
+        Throwable current = e
+
+        while (current && visited.add(current)) {
+
+            if (current instanceof InterruptedException) {
+
+                return true
+            }
+
+            current = current.cause
+        }
+
+        return false
+    }
 }

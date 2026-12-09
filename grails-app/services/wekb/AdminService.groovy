@@ -3,7 +3,9 @@ package wekb
 import grails.gorm.transactions.Transactional
 import grails.plugin.springsecurity.SpringSecurityService
 import wekb.helper.RDStore
-import wekb.tools.UrlToolkit
+import wekb.tools.FileCheck
+import wekb.tools.FtpConnectToolKit
+import wekb.tools.HttpConnectToolkit
 
 import java.util.concurrent.ExecutorService
 
@@ -13,20 +15,18 @@ class AdminService {
     def sessionRegistry
     AutoUpdatePackagesService autoUpdatePackagesService
     SpringSecurityService springSecurityService
-    FtpConnectService ftpConnectService
     ExportService exportService
     ExecutorService executorService
-    FileCheckService fileCheckService
 
     int setKbartFileHashs(Date lastRun) {
         int kbartFileHashs = 0
         KbartSource.findAllByAutomaticUpdates(true).each { KbartSource kbartSource ->
             if(kbartSource.lastRun > lastRun) {
                 if (kbartSource && (kbartSource.lastUpdateUrl || kbartSource.url)) {
-                    if ((UrlToolkit.containsDateStamp(kbartSource.url) || UrlToolkit.containsDateStampPlaceholder(kbartSource.url)) && kbartSource.lastUpdateUrl) {
+                    if ((HttpConnectToolkit.containsDateStamp(kbartSource.url)) && kbartSource.lastUpdateUrl) {
                         File file = exportService.kbartFromUrl(kbartSource.lastUpdateUrl)
                         if (file) {
-                            String newHash = fileCheckService.computeHash(file)
+                            String newHash = FileCheck.computeHash(file)
                             kbartSource.kbartFileHash = newHash
                             kbartSource.save()
                             kbartFileHashs++
@@ -34,7 +34,7 @@ class AdminService {
                     } else {
                         File file = exportService.kbartFromUrl(kbartSource.url)
                         if (file) {
-                            String newHash = fileCheckService.computeHash(file)
+                            String newHash = FileCheck.computeHash(file)
                             kbartSource.kbartFileHash = newHash
                             kbartSource.save()
                             kbartFileHashs++
@@ -42,9 +42,9 @@ class AdminService {
                     }
 
                 } else if (kbartSource.ftpServerUrl) {
-                    File file = ftpConnectService.ftpConnectAndGetFile(kbartSource)
+                    File file = FtpConnectToolKit.ftpConnectAndGetFile(kbartSource)
                     if (file) {
-                        String newHash = fileCheckService.computeHash(file)
+                        String newHash = FileCheck.computeHash(file)
                         kbartSource.kbartFileHash = newHash
                         kbartSource.save()
                         kbartFileHashs++
