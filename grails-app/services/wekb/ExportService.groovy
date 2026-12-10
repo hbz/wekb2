@@ -111,7 +111,7 @@ class ExportService {
         }
     }
 
-    File kbartFromUrl(String urlString) throws Exception {
+    File kbartFromUrl(String urlString, String urlToken = null) throws Exception {
 
         URL url = HttpConnectToolkit.getURLWithProtocol(urlString)
 
@@ -135,7 +135,7 @@ class ExportService {
 
                 KbartFileToolkit.checkInterrupted()
 
-                connection = HttpConnectToolkit.openDownloadConnection(url)
+                connection = HttpConnectToolkit.openDownloadConnection(url, urlToken)
 
                 int responseCode = connection.responseCode
 
@@ -171,6 +171,11 @@ class ExportService {
             } catch (Exception e) {
 
                 if (Thread.currentThread().isInterrupted() || !HttpConnectToolkit.isRetryableDownloadError(e) || attempt >= maximumAttempts) {
+                    if (urlToken?.trim() && !(e instanceof HttpConnectToolkit.HttpStatusException) && !(e instanceof HttpConnectToolkit.BlockedUrlException) && !(e instanceof InterruptedException) && !(e instanceof InterruptedIOException && Thread.currentThread().isInterrupted())) {
+
+                        throw new IOException("KBART download failed. Error type: ${e.class.simpleName}")
+                    }
+
                     throw e
                 }
                 log.debug("Retrying KBART download from ${url.host}. Attempt ${attempt + 1} of ${maximumAttempts}.")
@@ -191,6 +196,11 @@ class ExportService {
             } catch (InterruptedException e) {
 
                 Thread.currentThread().interrupt()
+
+                if (urlToken?.trim() && !(e instanceof HttpConnectToolkit.HttpStatusException) && !(e instanceof HttpConnectToolkit.BlockedUrlException) && !(e instanceof InterruptedException) && !(e instanceof InterruptedIOException && Thread.currentThread().isInterrupted())) {
+
+                    throw new IOException("KBART download failed. Error type: ${e.class.simpleName}")
+                }
 
                 throw e
             }

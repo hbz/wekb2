@@ -437,7 +437,7 @@ class HttpConnectToolkit {
         return connection
     }
 
-    static HttpURLConnection resolveRedirects(HttpURLConnection connection, int maximumRedirects) {
+    static HttpURLConnection resolveRedirects(HttpURLConnection connection, int maximumRedirects, boolean protectedQueryParameters = false){
 
         if (!connection) {
             return null
@@ -525,6 +525,11 @@ class HttpConnectToolkit {
                     throw new ProtocolException('HTTPS to HTTP redirect is prohibited.')
                 }
 
+                if (protectedQueryParameters && !isSameOrigin(current.URL, redirectUrl)) {
+
+                    throw new BlockedUrlException('Cross-origin redirects are prohibited for URLs with protected query parameters.')
+                }
+
                 log.debug("Following redirect ${redirects + 1} " +
                                 "from ${current.URL.host} " +
                                 "to ${redirectUrl.host}")
@@ -546,11 +551,19 @@ class HttpConnectToolkit {
         }
     }
 
-    static HttpURLConnection openDownloadConnection(URL url, int connectTimeout = DOWNLOAD_CONNECT_TIMEOUT, int readTimeout = DOWNLOAD_READ_TIMEOUT) {
+    static HttpURLConnection openDownloadConnection(URL url, String urlToken) {
+        return openDownloadConnection(url, DOWNLOAD_CONNECT_TIMEOUT, DOWNLOAD_READ_TIMEOUT, urlToken)
+    }
 
-        HttpURLConnection connection = openConnection(url, 'GET', connectTimeout, readTimeout, false)
+    static HttpURLConnection openDownloadConnection(URL url, int connectTimeout = DOWNLOAD_CONNECT_TIMEOUT, int readTimeout = DOWNLOAD_READ_TIMEOUT, String urlToken = null) {
 
-        return resolveRedirects(connection, MAXIMUM_REDIRECTS)
+        boolean protectedQueryParameters = !!urlToken?.trim()
+
+        URL downloadUrl = appendUrlToken(url, urlToken)
+
+        HttpURLConnection connection = openConnection(downloadUrl, 'GET', connectTimeout, readTimeout, false)
+
+        return resolveRedirects(connection, MAXIMUM_REDIRECTS, protectedQueryParameters)
     }
 
     static boolean isRetryableDownloadError(Exception e) {
@@ -650,6 +663,101 @@ class HttpConnectToolkit {
 
             candidates.putIfAbsent(url.toExternalForm(), url)
         }
+    }
+
+    static URL appendUrlToken(URL url, String urlToken) {
+
+        if (!url) {
+            throw new IllegalArgumentException('URL must not be null.')
+        }
+
+        if (!urlToken?.trim()) {
+            return url
+        }
+
+        String token = urlToken.trim()
+
+        if (!isValidUrlToken(token)) {
+            throw new IllegalArgumentException('Invalid URL token query parameters.')
+        }
+
+        if (!'https'.equalsIgnoreCase(url.protocol)) {
+            throw new IllegalArgumentException('URL tokens require HTTPS.')
+        }
+
+        URI uri = url.toURI()
+
+        Set<String> existingParameters = new HashSet<>()
+
+        uri.rawQuery?.split('&')?.each { String parameter ->
+            existingParameters.add(URLDecoder.decode(parameter.split('=', 2)[0], 'UTF-8'))
+        }
+
+        token.split('&').each { String parameter ->
+
+            String parameterName = parameter.split('=', 2)[0]
+
+            if (!existingParameters.add(parameterName)) {
+                throw new IllegalArgumentException('Duplicate URL query parameter.')
+            }
+        }
+
+        String baseUrl = url.toExternalForm()
+        String fragment = ''
+
+        int fragmentIndex = baseUrl.indexOf('#')
+
+        if (fragmentIndex >= 0) {
+            fragment = baseUrl.substring(fragmentIndex)
+            baseUrl = baseUrl.substring(0, fragmentIndex)
+        }
+
+        String separator = baseUrl.contains('?') ? '&' : '?'
+
+        if (baseUrl.endsWith('?') || baseUrl.endsWith('&')) {
+            separator = ''
+        }
+
+        URL result = buildUrl(baseUrl + separator + token + fragment)
+
+        if (!result) {
+            throw new IllegalArgumentException('Unable to construct URL with query parameters.')
+        }
+
+        return result
+    }
+
+    static boolean isValidUrlToken(String urlToken) {
+
+        if (!urlToken?.trim()) {
+            return true
+        }
+
+        String token = urlToken.trim()
+
+        if (token.length() > 4096) {
+            return false
+        }
+
+        if (!(token ==~ /[a-zA-Z0-9_.~-]+=(?:[a-zA-Z0-9_.~!$'()*+,;=:@\/?-]|%[0-9a-fA-F]{2})+(&[a-zA-Z0-9_.~-]+=(?:[a-zA-Z0-9_.~!$'()*+,;=:@\/?-]|%[0-9a-fA-F]{2})+)*/)) {
+            return false
+        }
+
+        Set<String> parameterNames = new HashSet<>()
+
+        return token.split('&').every { String parameter ->
+            String parameterName = parameter.split('=', 2)[0]
+            return parameterNames.add(parameterName)
+        }
+    }
+
+    static boolean isSameOrigin(URL source, URL target){
+
+        int sourcePort = source.port == -1 ? source.defaultPort : source.port
+
+        int targetPort = target.port == -1 ? target.defaultPort : target.port
+
+        return source.protocol.equalsIgnoreCase(target.protocol) && source.host.equalsIgnoreCase(target.host) && sourcePort == targetPort
     }
 
 

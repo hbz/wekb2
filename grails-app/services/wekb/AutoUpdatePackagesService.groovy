@@ -114,6 +114,7 @@ class AutoUpdatePackagesService {
                 [method: source.defaultSupplyMethod,
                  ftpServerUrl: source.ftpServerUrl,
                  url: source.url,
+                 urlToken     : source.urlToken,
                  lastUpdateUrl: source.lastUpdateUrl,
                  lastRun: source.lastRun,
                  sourceID: source.id,
@@ -168,6 +169,20 @@ class AutoUpdatePackagesService {
 
                     List<URL> candidates = HttpConnectToolkit.buildKbartUrlCandidates(sourceUrl, state.lastUpdateUrl, state.tippCount == 0 ? null : state.lastRun, state.sourceDate)
 
+                    if (state.urlToken?.trim() && candidates) {
+
+                        URL sourceOrigin = HttpConnectToolkit.getURLWithProtocol(sourceUrl.replaceAll(/\{YYYY(?:[-_.\/]?MM)(?:[-_.\/]?DD)\}/, '20261210'))
+
+                        if (!sourceOrigin) {
+                            throw new IOException('Invalid KBART source URL.')
+                        }
+
+                        candidates = candidates.findAll { URL candidate ->
+
+                            HttpConnectToolkit.isSameOrigin(sourceOrigin, candidate)
+                        }
+                    }
+
                     if (!candidates) {
 
                         throw new IOException('No valid KBART URL candidates found.')
@@ -183,7 +198,10 @@ class AutoUpdatePackagesService {
 
                         try {
 
-                            file = downloadAndPrepareKbartFile {exportService.kbartFromUrl(candidate.toExternalForm())}
+                            file = downloadAndPrepareKbartFile {
+
+                                exportService.kbartFromUrl(candidate.toExternalForm(), state.urlToken)
+                            }
 
                             break
 
@@ -450,34 +468,72 @@ class AutoUpdatePackagesService {
     @NotTransactional
     void lookupForSuccessfullUpdate(Package pkg) {
 
-        if (!pkg.kbartSource?.url) {
-            return
-        }
-
-        List<URL> updateUrls = HttpConnectToolkit.getUpdateUrlList(pkg)
-
-        log.info("Got updateUrls: ${updateUrls}")
-
-        String successfulUrl = findSuccessfulUpdateUrl(updateUrls)
-
-        // Fallback: letzte erfolgreiche URL erneut probieren
-        if (!successfulUrl && pkg.kbartSource.lastUpdateUrl) {
-            successfulUrl = findSuccessfulUpdateUrl([new URL(pkg.kbartSource.lastUpdateUrl)])
-        }
-
-        if (!successfulUrl) {
-            log.warn("No working update URL found for package ${pkg.id}")
+        if (!pkg?.id) {
             return
         }
 
         Long pkgID = pkg.id as Long
-        KbartSource.withNewTransaction {
+
+        Map state = Package.withNewTransaction {
+
             Package processedPkg = Package.get(pkgID)
-            if (!processedPkg?.kbartSource) {
-                throw new IllegalStateException("KBART source not found for package ${pkgID}")
+
+            KbartSource source = processedPkg?.kbartSource
+
+            if (!source?.url) {
+                return null
             }
+
+            return [sourceID     : source.id,
+                    url          : source.url,
+                    urlToken     : source.urlToken,
+                    lastUpdateUrl: source.lastUpdateUrl,
+                    lastRun      : source.lastRun,
+                    sourceDate   : processedPkg.dateCreated
+            ]
+        }
+
+        if (!state) {
+            return
+        }
+
+        List<URL> updateUrls =
+                HttpConnectToolkit.buildKbartUrlCandidates(state.url, state.lastUpdateUrl, state.lastRun, state.sourceDate)
+
+        if (state.urlToken?.trim() && updateUrls) {
+
+            URL sourceOrigin = HttpConnectToolkit.getURLWithProtocol(state.url.replaceAll(/\{YYYY(?:[-_.\/]?MM)(?:[-_.\/]?DD)\}/, '20261210'))
+
+            if (!sourceOrigin) {
+                throw new IOException('Invalid KBART source URL.')
+            }
+
+            updateUrls = updateUrls.findAll { URL candidate ->
+                HttpConnectToolkit.isSameOrigin(sourceOrigin, candidate)
+            }
+        }
+
+        String successfulUrl = findSuccessfulUpdateUrl(updateUrls, state.urlToken)
+
+        if (!successfulUrl) {
+
+            log.warn("No working update URL found for package ${pkgID}")
+
+            return
+        }
+
+        KbartSource.withNewTransaction {
+
+            Package processedPkg = Package.get(pkgID)
+
+            if (processedPkg?.kbartSource?.id != state.sourceID) {
+
+                throw new IllegalStateException("KBART source changed for package ${pkgID}")
+            }
+
             processedPkg.kbartSource.lastUpdateUrl = successfulUrl
             processedPkg.kbartSource.kbartFileHash = null
+
             processedPkg.kbartSource.save(failOnError: true)
         }
 
@@ -485,27 +541,44 @@ class AutoUpdatePackagesService {
     }
 
 
-    private String findSuccessfulUpdateUrl(List<URL> urls) {
+    private String findSuccessfulUpdateUrl(List<URL> urls, String urlToken = null) {
 
         if (!urls) {
             return null
         }
 
-        // neueste URL zuerst
-        for (URL url : urls.reverse()) {
+        for (URL url : urls) {
+
+            File file = null
 
             try {
-                File file = exportService.kbartFromUrl(url.toString())
 
-                if (file?.size() > 0) {
-                    log.info("Found file by URL: ${url}")
-                    return url.toString()
+                KbartFileToolkit.checkInterrupted()
+
+                file = downloadAndPrepareKbartFile {
+                    exportService.kbartFromUrl(url.toExternalForm(), urlToken)
+                }
+
+                if (file) {
+
+                    log.info(
+                            "Found valid KBART file on host ${url.host}"
+                    )
+
+                    return url.toExternalForm()
                 }
 
             } catch (Exception e) {
-                log.error(
-                        "Exception while loading KBART URL ${url}: ${e.message}"
-                )
+
+                if (isKbartProcessingInterrupted(e)) {
+                    throw e
+                }
+
+                log.debug("Unable to load KBART file from ${url.host}: " + getKbartProcessingErrorMessage(e))
+
+            } finally {
+
+                KbartFileToolkit.deleteTemporaryFile(file)
             }
         }
 
@@ -573,8 +646,8 @@ class AutoUpdatePackagesService {
 
         if (e instanceof HttpConnectToolkit.BlockedUrlException) {
 
-            return 'HTTP connection blocked by SSRF protection. ' +
-                    'Access to non-public network addresses is prohibited.'
+            return 'HTTP connection blocked by security policy. ' +
+                    (e.message ?: 'Remote connection prohibited.')
         }
 
         if (e instanceof HttpConnectToolkit.HttpStatusException) {

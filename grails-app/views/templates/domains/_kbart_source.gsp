@@ -183,6 +183,22 @@
                                 <semui:xEditable owner="${d}" field="url" validation="url" outGoingLink="true"/>
                             </dd>
                         </dl>
+
+                        <dl>
+                            <dt class="control-label">
+                                Token
+                            </dt>
+                            <dd>
+                                <g:if test="${editable || curator}">
+                                    <semui:xEditable owner="${d}" field="urlToken"/>
+                                </g:if>
+                                <g:else>
+                                    Only the curator of this component can see this.
+                                </g:else>
+
+
+                            </dd>
+                        </dl>
                         <dl>
                             <dt class="control-label">
                                 Last Update Url

@@ -15,6 +15,8 @@ import java.time.temporal.IsoFields
 import java.time.temporal.TemporalAdjusters
 import java.util.concurrent.TimeUnit
 
+import wekb.tools.HttpConnectToolkit
+
 class KbartSource extends AbstractBase implements Auditable {
 
     String name
@@ -45,9 +47,13 @@ class KbartSource extends AbstractBase implements Auditable {
 
     String kbartFileHash
 
+    String urlToken
+
     static hasMany = [
             curatoryGroups: CuratoryGroupKbartSource
     ]
+
+    static auditable = [ignore: ['urlToken', 'ftpPassword']]
 
     static mapping = {
         id column: 'ks_id'
@@ -69,6 +75,7 @@ class KbartSource extends AbstractBase implements Auditable {
 
         url column: 'ks_url'
         lastUpdateUrl column: 'ks_last_update_url'
+        urlToken column: 'ks_url_token', type: 'text'
         kbartHasWekbFields column: 'ks_kbart_wekb_fields'
         lastChangedInKbart column: 'ks_last_changed_in_kbart'
         //lastTimestampInUrl column: 'ks_last_timestamp_in_url '
@@ -95,6 +102,14 @@ class KbartSource extends AbstractBase implements Auditable {
         lastRun(nullable: true, default: null)
         automaticUpdates(nullable: true, default: false)
         lastUpdateUrl(nullable: true, blank: true)
+        urlToken(nullable: true, blank: true, maxSize: 4096,
+                validator: { String val, KbartSource obj ->
+
+                    if (!HttpConnectToolkit.isValidUrlToken(val)) {
+                        return ['invalidQueryParameter']
+                    }
+                }
+        )
         //lastTimestampInUrl(nullable: true, blank: true)
         lastChangedInKbart(nullable: true, default: null)
         name(validator: { val, obj ->
