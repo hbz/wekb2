@@ -24,7 +24,7 @@ class AdminService {
             if(kbartSource.lastRun > lastRun) {
                 if (kbartSource && (kbartSource.lastUpdateUrl || kbartSource.url)) {
                     if ((HttpConnectToolkit.containsDateStamp(kbartSource.url)) && kbartSource.lastUpdateUrl) {
-                        File file = exportService.kbartFromUrl(kbartSource.lastUpdateUrl)
+                        File file = exportService.kbartFromUrl(kbartSource.lastUpdateUrl, kbartSource.urlToken)
                         if (file) {
                             String newHash = FileCheck.computeHash(file)
                             kbartSource.kbartFileHash = newHash
@@ -32,7 +32,7 @@ class AdminService {
                             kbartFileHashs++
                         }
                     } else {
-                        File file = exportService.kbartFromUrl(kbartSource.url)
+                        File file = exportService.kbartFromUrl(kbartSource.url, kbartSource.urlToken)
                         if (file) {
                             String newHash = FileCheck.computeHash(file)
                             kbartSource.kbartFileHash = newHash

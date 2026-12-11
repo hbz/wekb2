@@ -42,11 +42,11 @@ class ExportService {
 
         if(pkg.kbartSource && (pkg.kbartSource.lastUpdateUrl || pkg.kbartSource.url)){
             if((HttpConnectToolkit.containsDateStamp(pkg.kbartSource.url)) && pkg.kbartSource.lastUpdateUrl){
-                File file = kbartFromUrl(pkg.kbartSource.lastUpdateUrl)
+                File file = kbartFromUrl(pkg.kbartSource.lastUpdateUrl, pkg.kbartSource.urlToken)
                 if(file)
                 outputStream << file.bytes
             }else{
-                File file = kbartFromUrl(pkg.kbartSource.url)
+                File file = kbartFromUrl(pkg.kbartSource.url, pkg.kbartSource.urlToken)
                 if(file)
                 outputStream << file.bytes
             }
