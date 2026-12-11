@@ -153,16 +153,23 @@ class KbartProcessService {
         try {
             kbartRows = kbartProcess(tsvFile, lastUpdateURL, updatePackageInfo)
 
-            updatePackageInfo = UpdatePackageInfo.withNewSession {
-                UpdatePackageInfo.get(updatePackageInfoID)
+            Long currentStatusId = UpdatePackageInfo.withNewSession {
+
+                UpdatePackageInfo.withNewTransaction {
+
+                    UpdatePackageInfo info =
+                            UpdatePackageInfo.get(updatePackageInfoID)
+
+                    if (!info) {
+
+                        throw new IllegalStateException("UpdatePackageInfo not found: ${updatePackageInfoID}")
+                    }
+
+                    return info.status?.id
+                }
             }
 
-            if (!updatePackageInfo) {
-
-                throw new IllegalStateException("UpdatePackageInfo not found: ${updatePackageInfoID}")
-            }
-
-            if (updatePackageInfo.status == RDStore.UPDATE_STATUS_FAILED) {
+            if (currentStatusId == RDStore.UPDATE_STATUS_FAILED.id) {
 
                 return
             }
@@ -185,8 +192,27 @@ class KbartProcessService {
                 updatePackageInfo = kbartImportProcess(kbartRows, pkg, lastUpdateURL, updatePackageInfo)
             }
 
-            if (updatePackageInfo.status != RDStore.UPDATE_STATUS_FAILED)
-                cleanUpUpdateInfosTables(pkg)
+            UpdatePackageInfo.withNewSession {
+
+                UpdatePackageInfo.withNewTransaction {
+
+                    UpdatePackageInfo info =
+                            UpdatePackageInfo.get(updatePackageInfoID)
+
+                    if (!info) {
+                        throw new IllegalStateException("UpdatePackageInfo not found: ${updatePackageInfoID}")
+                    }
+
+                    if (info.status?.id != RDStore.UPDATE_STATUS_FAILED.id) {
+
+                        Package processedPkg = Package.get(pkgID)
+
+                        if (processedPkg) {
+                            cleanUpUpdateInfosTables(processedPkg)
+                        }
+                    }
+                }
+            }
 
         } catch (Exception exception) {
             log.error("Error by kbartImportManual: ${exception.message}")
@@ -239,7 +265,7 @@ class KbartProcessService {
                         )
                     }
 
-                    return info.status == RDStore.UPDATE_STATUS_FAILED
+                    return info.status?.id == RDStore.UPDATE_STATUS_FAILED.id
                 }
 
         if (importAlreadyFailed) {
@@ -398,13 +424,13 @@ class KbartProcessService {
                             if (!tipp) throw new IllegalStateException("TIPP update returned no TIPP for title_id=${titleID}")
 
                             boolean isChanged = updateResult.changedTipp == true
-                            if (tipp.status != RDStore.KBC_STATUS_CURRENT) {
+                            if (tipp.status?.id != RDStore.KBC_STATUS_CURRENT.id) {
                                 tipp.status = RDStore.KBC_STATUS_CURRENT
                                 isChanged = true
                             }
                             tipp.save(failOnError: true)
 
-                            if (tipp.publicationType == RDStore.TIPP_PUBLIC_TYPE_SERIAL) {
+                            if (tipp.publicationType?.id == RDStore.TIPP_PUBLIC_TYPE_SERIAL.id) {
 
                                 Map coverageResult = kbartCoverageSyncService.createOrUpdateCoverageForTipp(tipp, buildCoverageMaps(titleRows), processedUpdateInfo, false)
                                 if (coverageResult.created || coverageResult.deleted || coverageResult.updated) {
@@ -499,7 +525,7 @@ class KbartProcessService {
                             throw new IllegalStateException(
                                     "Created TIPP ${tippID} not found in package for title_id=${titleID}")
                         }
-                        if (tipp.publicationType == RDStore.TIPP_PUBLIC_TYPE_SERIAL) {
+                        if (tipp.publicationType?.id == RDStore.TIPP_PUBLIC_TYPE_SERIAL.id) {
                             kbartCoverageSyncService.createOrUpdateCoverageForTipp(tipp, buildCoverageMaps(newGroups[titleID]), processedUpdateInfo, true)
                         }
                     }
@@ -538,7 +564,7 @@ class KbartProcessService {
                         KbartFileToolkit.checkInterrupted()
 
                         TitleInstancePackagePlatform duplicate = TitleInstancePackagePlatform.get(id)
-                        if (duplicate && duplicate.pkg.id == pkgID && duplicate.status != RDStore.KBC_STATUS_REMOVED) {
+                        if (duplicate && duplicate.pkg?.id == pkgID && duplicate.status?.id != RDStore.KBC_STATUS_REMOVED.id) {
                             String previousStatus = duplicate.status.value
                             duplicate.status = RDStore.KBC_STATUS_REMOVED
                             duplicate.save(failOnError: true)
@@ -579,13 +605,11 @@ class KbartProcessService {
                 int deletedInCleanup = TitleInstancePackagePlatform.withNewTransaction {
                     Package processedPkg = Package.get(pkgID)
                     UpdatePackageInfo processedUpdateInfo = UpdatePackageInfo.get(updateInfoID)
-                    List statuses = [RDStore.KBC_STATUS_CURRENT,
-                                     RDStore.KBC_STATUS_EXPECTED,
-                                     RDStore.KBC_STATUS_RETIRED]
+                    List<Long> statusIds = [RDStore.KBC_STATUS_CURRENT.id, RDStore.KBC_STATUS_EXPECTED.id, RDStore.KBC_STATUS_RETIRED.id]
                     List<Long> existing = TitleInstancePackagePlatform.executeQuery(
                             'select t.id from TitleInstancePackagePlatform t ' +
-                                    'where t.pkg = :pkg and t.status in (:statuses)',
-                            [pkg: processedPkg, statuses: statuses])
+                                    'where t.pkg = :pkg and t.status.id in (:statusIds)',
+                            [pkg: processedPkg, statusIds: statusIds])
 
                     Set<Long> protectedIDs = new HashSet<Long>(seenTippIDs)
                     protectedIDs.addAll(tippDuplicates)
@@ -596,7 +620,7 @@ class KbartProcessService {
                     missing.each { Long id ->
                         TitleInstancePackagePlatform missingTipp = TitleInstancePackagePlatform.get(id)
                         if (missingTipp && missingTipp.pkg?.id == pkgID &&
-                                missingTipp.status in statuses) {
+                                missingTipp.status?.id in statusIds) {
                             String oldStatus = missingTipp.status?.value
                             missingTipp.status = RDStore.KBC_STATUS_DELETED
                             missingTipp.save(failOnError: true)
@@ -1071,7 +1095,7 @@ class KbartProcessService {
                 )
             }
 
-            if (info.status == RDStore.UPDATE_STATUS_FAILED) {
+            if (info.status?.id == RDStore.UPDATE_STATUS_FAILED.id) {
                 return
             }
 
@@ -1091,7 +1115,7 @@ class KbartProcessService {
             throw new IllegalStateException("Cannot mark KBART import as failed: Update Package Info has no ID")
         }
 
-        UpdatePackageInfo.withNewTransaction {
+        String statusValue = UpdatePackageInfo.withNewTransaction {
 
             UpdatePackageInfo info = UpdatePackageInfo.get(updateInfoID)
 
@@ -1124,9 +1148,10 @@ class KbartProcessService {
             info.countDeletedTipps = processedPkg.getDeletedTippCount()
 
             info.save(failOnError: true, flush: true)
+            return RefdataValue.get(status.id)?.value_en
         }
 
-        log.warn("KBART import marked as ${status.value_en}: " + "UpdatePackageInfo ID=${updateInfoID}, reason=${description}")
+        log.warn("KBART import marked as ${statusValue}: " + "UpdatePackageInfo ID=${updateInfoID}, reason=${description}")
     }
 
 }
