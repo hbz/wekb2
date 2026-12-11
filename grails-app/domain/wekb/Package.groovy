@@ -195,7 +195,7 @@ class Package  extends AbstractBase implements Auditable {
 
   def afterUpdate(){
     log.debug("afterUpdate for ${this}")
-    if(status in [RDStore.KBC_STATUS_REMOVED, RDStore.KBC_STATUS_DELETED] && kbartSource && kbartSource.automaticUpdates){
+    if(status in [RDStore.KBC_STATUS_REMOVED, RDStore.KBC_STATUS_DELETED] && kbartSource){
       kbartSource.automaticUpdates = false
       kbartSource.lastUpdated = new Date()
       kbartSource.save()
