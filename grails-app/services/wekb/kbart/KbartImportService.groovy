@@ -392,30 +392,6 @@ class KbartImportService {
         List identifierNameSpacesExistOnTipp = []
         result.changedTipp = (result.changedTipp == true)
 
-        // KBART -> status -> status -> status
-        if (tipp.status != RDStore.KBC_STATUS_REMOVED && tippMap.status == "Removed") {
-            String previousStatus = tipp.status?.value
-            ClassUtils.setRefdataIfDifferent(tippMap.status, tipp, 'status', RCConstants.COMPONENT_STATUS, false)
-            result.removedTipp = true
-
-            UpdateTippInfo updateTippInfo = new UpdateTippInfo(
-                    description: "Removed Title '${tippMap.publication_title}'",
-                    tipp: tipp,
-                    startTime: new Date(),
-                    endTime: new Date(),
-                    status: RDStore.UPDATE_STATUS_SUCCESSFUL,
-                    type: RDStore.UPDATE_TYPE_REMOVED_TITLE,
-                    kbartProperty: 'status',
-                    oldValue: previousStatus,
-                    newValue: 'Removed',
-                    tippProperty: 'status',
-                    updatePackageInfo: updatePackageInfo
-            ).save()
-        } else {
-            boolean changedPreviously1 = (result.changedTipp == true)
-            boolean changedNow1 = (checkAndSetByChangedValue(result, tipp, 'RefDataValue', updatePackageInfo, tippMap, "status", "status", false, RCConstants.COMPONENT_STATUS) == true)
-            result.changedTipp = changedPreviously1 || changedNow1
-        }
         log.debug("after save")
         // KBART -> publication_title -> name
         boolean changedPreviously2 = (result.changedTipp == true)
@@ -526,50 +502,11 @@ class KbartImportService {
         boolean changedPreviously20 = (result.changedTipp == true)
         boolean changedNow20 = (checkAndSetByChangedValue(result, tipp, 'String', updatePackageInfo, tippMap, "parent_publication_title_id", "parentPublicationTitleId") == true)
         result.changedTipp = changedPreviously20 || changedNow20
-        //log.debug("before package_isil")
-        // KBART -> package_isil -> identifiers['package_isil']
-        if (tippMap.package_isil) {
-            boolean changedPreviously22 = (result.changedTipp == true)
-            boolean changedNow22 = (createOrUpdateIdentifierForTipp(result, tipp, "package_isil", tippMap.package_isil, 'package_isil', updatePackageInfo) == true)
-            result.changedTipp = changedPreviously22 || changedNow22
-            identifierNameSpacesExistOnTipp << "package_isil"
-        }
-
-        // KBART -> package_isci -> identifiers['package_isci']
-        if (tippMap.package_isci) {
-            boolean changedPreviously23 = (result.changedTipp == true)
-            boolean changedNow23 = (createOrUpdateIdentifierForTipp(result, tipp, "package_isci", tippMap.package_isci, 'package_isci', updatePackageInfo) == true)
-            result.changedTipp = changedPreviously23 || changedNow23
-            identifierNameSpacesExistOnTipp << "package_isci"
-        }
-
-        // KBART -> ill_indicator -> identifiers['ill_indicator']
-        if (tippMap.ill_indicator) {
-            boolean changedPreviously24 = (result.changedTipp == true)
-            boolean changedNow24 = (createOrUpdateIdentifierForTipp(result, tipp, "ill_indicator", tippMap.ill_indicator, 'ill_indicator', updatePackageInfo) == true)
-            result.changedTipp = changedPreviously24 || changedNow24
-            identifierNameSpacesExistOnTipp << "ill_indicator"
-        }
-
 
         // KBART -> preceding_publication_title_id -> precedingPublicationTitleId
         boolean changedPreviously25 = (result.changedTipp == true)
         boolean changedNow25 = (checkAndSetByChangedValue(result, tipp, 'String', updatePackageInfo, tippMap, "preceding_publication_title_id", "precedingPublicationTitleId") == true)
         result.changedTipp = changedPreviously25 || changedNow25
-
-        // KBART -> superseding_publication_title_id -> supersedingPublicationTitleId
-        boolean changedPreviously26 = (result.changedTipp == true)
-        boolean changedNow26 = (checkAndSetByChangedValue(result, tipp, 'String', updatePackageInfo, tippMap, "superseding_publication_title_id", "supersedingPublicationTitleId") == true)
-        result.changedTipp = changedPreviously26 || changedNow26
-
-        //log.debug("before creating identifiers")
-        // KBART -> package_ezb_anchor -> identifiers['package_ezb_anchor']
-        if (tippMap.package_ezb_anchor) {
-            boolean changedPreviously27 = (result.changedTipp == true)
-            boolean changedNow27 = (createOrUpdateIdentifierForTipp(result, tipp, "package_ezb_anchor", tippMap.package_ezb_anchor, 'package_ezb_anchor', updatePackageInfo) == true)
-            result.changedTipp = changedPreviously27 || changedNow27
-            identifierNameSpacesExistOnTipp << "package_ezb_anchor"
-        }
 
         if (tipp.publicationType == RDStore.TIPP_PUBLIC_TYPE_SERIAL) {
             // KBART -> print_identifier-> identifiers
