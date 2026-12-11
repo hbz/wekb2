@@ -443,9 +443,7 @@ class KbartCoverageSyncService {
 
         if (!VALID_ACCESS_TYPES.contains(normalized)) {
 
-            throw new IllegalArgumentException(
-                    "Unknown KBART-AccessType: ${text}"
-            )
+            throw new IllegalArgumentException("Unknown KBART-AccessType: ${text}")
         }
 
         switch (normalized) {

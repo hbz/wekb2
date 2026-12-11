@@ -246,14 +246,14 @@ class KbartImportService {
         return value.toString()
     }
 
-    Date parseDatebyCreateTipp(String value) {
+    Date parseDatebyCreateTipp(String value, String source) {
         if (!value?.trim()) return null
         try {
             LocalDateTime parsed = TextUtils.completeDateString(value.trim())
-            if (!parsed) throw new IllegalArgumentException("Invalid date: ${value}")
+            if (!parsed) throw new IllegalArgumentException("Invalid date for ${value} for ${source}")
             return Date.from(parsed.atZone(ZoneId.systemDefault()).toInstant())
         } catch (Exception e) {
-            throw new IllegalArgumentException("Invalid KBART date '${value}'", e)
+            throw new IllegalArgumentException("Invalid KBART date '${value}' for ${source}", e)
         }
     }
 
@@ -293,7 +293,7 @@ class KbartImportService {
         if (raw != null && raw.toString().trim()) {
             String text = raw.toString().trim()
             switch (type) {
-                case 'Date': newValue = parseDatebyCreateTipp(text); break
+                case 'Date': newValue = parseDatebyCreateTipp(text, source); break
                 case 'RefDataValue':
                     if (source == 'medium') newValue = determineMediumRef(text)
                     else if (source == 'publication_type') newValue = determinePublicationType(text)
@@ -301,7 +301,7 @@ class KbartImportService {
                     if (!newValue) throw new IllegalArgumentException("Unknown reference value '${text}' for ${source}")
                     break
                 case 'String': newValue = (source == 'title_url') ? text : raw.toString(); break
-                default: throw new IllegalArgumentException("Unsupported data type ${type}")
+                default: throw new IllegalArgumentException("Unsupported data type ${type} for ${source}")
             }
         } else if (!acceptNullValue) {
             return result.changedTipp == true
@@ -320,14 +320,14 @@ class KbartImportService {
 
     boolean createOrUpdateIdentifierForTipp(Map result, TitleInstancePackagePlatform tipp, String namespaceValue, String value, String source, UpdatePackageInfo update) {
         String newValue = value?.trim()
-        if (!newValue) throw new IllegalArgumentException("Empty identifier for namespace=${namespaceValue}")
+        if (!newValue) throw new IllegalArgumentException("Empty identifier for ${source}")
 
         IdentifierNamespace namespace = IdentifierNamespace.findByValueAndTargetType(namespaceValue, RDStore.IDENTIFIER_NAMESPACE_TARGET_TYPE_TIPP)
 
-        if (!namespace) throw new IllegalStateException("Unknown identifier namespace ${namespaceValue}")
+        if (!namespace) throw new IllegalStateException("Unknown identifier namespace ${namespaceValue} for ${source}")
 
         if (namespace.pattern && !(newValue ==~ java.util.regex.Pattern.compile(namespace.pattern))) {
-            throw new IllegalArgumentException("Invalid identifier '${newValue}' for namespace=${namespaceValue}")
+            throw new IllegalArgumentException("Invalid identifier '${newValue}' for ${source}")
         }
 
         List<Identifier> existing = (tipp.ids ?: []).findAll { it.namespace?.id == namespace.id } as List<Identifier>
@@ -786,9 +786,8 @@ class KbartImportService {
                                 }
                             }
 
-                            Date date_monograph_published_print = parseDatebyCreateTipp(tippMap.date_monograph_published_print)
-                            Date date_monograph_published_online = parseDatebyCreateTipp(tippMap.date_monograph_published_online)
-                            Date last_changed = parseDatebyCreateTipp(tippMap.last_changed)
+                            Date date_monograph_published_print = parseDatebyCreateTipp(tippMap.date_monograph_published_print, 'date_monograph_published_print')
+                            Date date_monograph_published_online = parseDatebyCreateTipp(tippMap.date_monograph_published_online, 'date_monograph_published_online')
 
                             TitleInstancePackagePlatform tipp = new TitleInstancePackagePlatform(
                                     uuid: tippMap.uuid ?: UUID.randomUUID().toString(),

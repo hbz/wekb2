@@ -145,9 +145,7 @@ class KbartProcessService {
         UpdatePackageInfo updatePackageInfo = UpdatePackageInfo.get(updatePackageInfoID)
 
         if (!updatePackageInfo) {
-            throw new IllegalStateException(
-                    "UpdatePackageInfo not found: ${updatePackageInfoID}"
-            )
+            throw new IllegalStateException("UpdatePackageInfo not found: ${updatePackageInfoID}")
         }
 
         try {
@@ -224,10 +222,7 @@ class KbartProcessService {
                 UpdatePackageInfo info = UpdatePackageInfo.get(updatePackageInfoID)
 
                 if (!info) {
-                    throw new IllegalStateException(
-                            "UpdatePackageInfo not found: ${updatePackageInfoID}",
-                            exception
-                    )
+                    throw new IllegalStateException("UpdatePackageInfo not found: ${updatePackageInfoID}", exception)
                 }
 
                 info.status = RDStore.UPDATE_STATUS_FAILED
@@ -243,9 +238,7 @@ class KbartProcessService {
     UpdatePackageInfo kbartImportProcess(List kbartRows, Package pkg, String lastUpdateURL, UpdatePackageInfo updatePackageInfo, String currentFileHash = null) {
 
         if (!pkg?.id || !updatePackageInfo?.id) {
-            throw new IllegalArgumentException(
-                    'Package and UpdatePackageInfo must be persisted before starting the import'
-            )
+            throw new IllegalArgumentException('Package and UpdatePackageInfo must be persisted before starting the import')
         }
 
         final Long pkgID = pkg.id
@@ -260,9 +253,7 @@ class KbartProcessService {
                             UpdatePackageInfo.get(updateInfoID)
 
                     if (!info) {
-                        throw new IllegalStateException(
-                                "UpdatePackageInfo not found: ${updateInfoID}"
-                        )
+                        throw new IllegalStateException("UpdatePackageInfo not found: ${updateInfoID}")
                     }
 
                     return info.status?.id == RDStore.UPDATE_STATUS_FAILED.id
@@ -277,9 +268,7 @@ class KbartProcessService {
         final Long platformID = pkg.nominalPlatform?.id
 
         if (!platformID) {
-            throw new IllegalArgumentException(
-                    'Package has no platform'
-            )
+            throw new IllegalArgumentException('Package has no platform')
         }
 
         final List<Map> rows = kbartRows ?: []
@@ -464,7 +453,7 @@ class KbartProcessService {
                                      rows: titleRows.collect { Map r ->
                                          r.rowIndex != null ? (r.rowIndex as Integer) + 1 : rows.indexOf(r) + 1
                                      },
-                                     message: "Title processing failed: See log.",
+                                     message: "Title processing failed: ${e.message}",
                                      type: RDStore.UPDATE_TYPE_FAILED_TITLE]
                     log.error("KBART import: failed to process title group, title_id=${titleID}", e)
                 }
@@ -509,21 +498,18 @@ class KbartProcessService {
                     idPairs.each { pair ->
                         String idValue = pair[1]?.toString()?.trim()
                         if (!newGroups.containsKey(idValue) || result.containsKey(idValue)) {
-                            throw new IllegalStateException(
-                                    "Unexpected or duplicate title_id in created TIPP batch: ${idValue}")
+                            throw new IllegalStateException("Unexpected or duplicate title_id in created TIPP batch: ${idValue}")
                         }
                         result[idValue] = pair[0] as Long
                     }
                     if (result.keySet() != newGroups.keySet()) {
-                        throw new IllegalStateException(
-                                "Created TIPP identifiers do not match the requested title_id values")
+                        throw new IllegalStateException("Created TIPP identifiers do not match the requested title_id values")
                     }
 
                     result.each { String titleID, Long tippID ->
                         TitleInstancePackagePlatform tipp = TitleInstancePackagePlatform.get(tippID)
                         if (!tipp || tipp.pkg?.id != pkgID) {
-                            throw new IllegalStateException(
-                                    "Created TIPP ${tippID} not found in package for title_id=${titleID}")
+                            throw new IllegalStateException("Created TIPP ${tippID} not found in package for title_id=${titleID}")
                         }
                         if (tipp.publicationType?.id == RDStore.TIPP_PUBLIC_TYPE_SERIAL.id) {
                             kbartCoverageSyncService.createOrUpdateCoverageForTipp(tipp, buildCoverageMaps(newGroups[titleID]), processedUpdateInfo, true)
@@ -892,9 +878,7 @@ class KbartProcessService {
                         UpdatePackageInfo.get(updatePackageInfo.id)
 
                 if (!info) {
-                    throw new IllegalStateException(
-                            "UpdatePackageInfo not found: ${updatePackageInfo.id}"
-                    )
+                    throw new IllegalStateException("UpdatePackageInfo not found: ${updatePackageInfo.id}")
                 }
 
                 info.kbartHasWekbFields = hasWekbFields
@@ -1090,9 +1074,7 @@ class KbartProcessService {
             UpdatePackageInfo info = UpdatePackageInfo.get(updateInfoID)
 
             if (!info) {
-                throw new IllegalStateException(
-                        "UpdatePackageInfo not found: ${updateInfoID}"
-                )
+                throw new IllegalStateException("UpdatePackageInfo not found: ${updateInfoID}")
             }
 
             if (info.status?.id == RDStore.UPDATE_STATUS_FAILED.id) {
