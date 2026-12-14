@@ -30,15 +30,6 @@ class KbartCoverageSyncService {
 
     private static final DateTimeFormatter DATE_FORMAT_SLASH = DateTimeFormatter.ofPattern('dd/MM/uuuu').withResolverStyle(ResolverStyle.STRICT)
 
-    private static final List<String> IDENTITY_FIELDS = [
-            'startDate',
-            'startVolume',
-            'startIssue',
-            'endDate',
-            'endVolume',
-            'endIssue'
-    ]
-
     private static final List<String> FIELDS = [
             'startDate', 'endDate',
             'startVolume', 'endVolume',
@@ -46,20 +37,6 @@ class KbartCoverageSyncService {
             'embargo', 'coverageNote', 'coverageDepth',
             'accessType'
     ]
-
-    private static final Map<String, String> KBART_PROPERTIES = [
-            startDate    : 'date_first_issue_online',
-            endDate      : 'date_last_issue_online',
-            startVolume  : 'num_first_vol_online',
-            endVolume    : 'num_last_vol_online',
-            startIssue   : 'num_first_issue_online',
-            endIssue     : 'num_last_issue_online',
-            embargo      : 'embargo_info',
-            coverageNote : 'notes',
-            coverageDepth: 'coverage_depth',
-            accessType   : 'access_type'
-    ].asImmutable()
-
 
     @Transactional
     Map createOrUpdateCoverageForTipp(TitleInstancePackagePlatform tipp, List coverage, UpdatePackageInfo updatePackageInfo, boolean newTipp = false) {
@@ -76,21 +53,9 @@ class KbartCoverageSyncService {
         }
 
         List<Map> normalized = normalizeAll(coverage)
-        if (normalized == null) {
-            throw new IllegalStateException('Fail normalized coverage')
-        }
-
         Map<List, Map> uniqueByKey = new LinkedHashMap<>()
         normalized.each { Map data ->
-
-            List key = identityKeyOf(data)
-
-            if (!uniqueByKey.containsKey(key)) {
-                uniqueByKey[key] = data
-
-            } else if (keyOf(uniqueByKey[key]) != keyOf(data)) {
-                log.warn("Conflicting KBART coverage statements for TIPP ${tipp.id}, identity=${key}.Keeping first coverage statement.")
-            }
+            uniqueByKey.putIfAbsent(keyOf(data), data)
         }
 
         TitleInstancePackagePlatform processedTipp = TitleInstancePackagePlatform.lock(tipp.id)
@@ -100,20 +65,17 @@ class KbartCoverageSyncService {
 
         UpdatePackageInfo processedUpdatePackageInfo = UpdatePackageInfo.get(updatePackageInfo.id)
 
-        if (!processedUpdatePackageInfo) {
-            throw new IllegalStateException("UpdatePackageInfo ${updatePackageInfo.id} not found")
+        if (!processedUpdatePackageInfo) {throw new IllegalStateException("UpdatePackageInfo ${updatePackageInfo.id} not found")
         }
 
         List<TIPPCoverageStatement> existing = TIPPCoverageStatement.findAllByTipp(processedTipp, [sort: 'id', order: 'asc'])
 
-        Map<List, List<TIPPCoverageStatement>> existingByKey = existing.groupBy { TIPPCoverageStatement item -> identityKeyOf(item)}
+        Map<List, List<TIPPCoverageStatement>> existingByKey = existing.groupBy { TIPPCoverageStatement statement -> keyOf(statement)}
 
         Set<Long> retainedIds = new HashSet<>()
         List<Map> toCreate = []
-        List<Map> toUpdate = []
 
         int unchanged = 0
-        int updated = 0
         int created = 0
         int deleted = 0
 
@@ -122,12 +84,7 @@ class KbartCoverageSyncService {
             if (matches) {
                 TIPPCoverageStatement match = matches.remove(0)
                 retainedIds.add(match.id)
-
-                if (keyOf(match) != keyOf(data)) {
-                    toUpdate.add([statement: match, data     : data])
-                } else {
-                    unchanged++
-                }
+                unchanged++
             } else {
                 toCreate.add(data)
             }
@@ -137,13 +94,9 @@ class KbartCoverageSyncService {
 
         toDelete.each { TIPPCoverageStatement statement ->
 
-            String oldValue = coverageToString(statement)
+            String oldValue = !newTipp ? "Removed coverage: "+coverageToString(statement) : null
             statement.delete(flush: false)
-
-            if (!newTipp) {
-                kbartImportService.createUpdateTippInfoByTippChange(processedTipp, processedUpdatePackageInfo, 'coverage', 'coverageStatements', oldValue, null)
-            }
-
+            if (!newTipp) {kbartImportService.createUpdateTippInfoByTippChange(processedTipp, processedUpdatePackageInfo, 'coverage', 'coverageStatements', oldValue, null)}
             deleted++
         }
 
@@ -153,59 +106,25 @@ class KbartCoverageSyncService {
             }
         }
 
-        if (deleted > 0) {
-
-            TIPPCoverageStatement.withSession { session ->
-                session.flush()
-            }
-        }
-
-        toUpdate.each { Map entry ->
-            TIPPCoverageStatement statement = entry.statement as TIPPCoverageStatement
-            Map data = entry.data as Map
-
-            if (keyOf(statement) != keyOf(data)) {
-
-                FIELDS.each { String field ->
-
-                    def oldValue = statement."${field}"
-                    def newValue = data[field]
-
-                    if (comparableValue(oldValue) != comparableValue(newValue)) {
-                        kbartImportService.createUpdateTippInfoByTippChange(processedTipp, processedUpdatePackageInfo, KBART_PROPERTIES[field], "coverageStatements.${field}".toString(), formatCoverageValue(oldValue), formatCoverageValue(newValue))
-                    }
-                }
-
-                copyFields(statement, data)
-
-                statement.save(failOnError: true)
-
-                updated++
-
-            } else {
-                unchanged++
-            }
-        }
 
         toCreate.each { Map data ->
             TIPPCoverageStatement statement = new TIPPCoverageStatement(uuid: UUID.randomUUID().toString(), tipp: processedTipp)
             copyFields(statement, data)
             statement.save(failOnError: true)
             if (!newTipp) {
-                kbartImportService.createUpdateTippInfoByTippChange(processedTipp, processedUpdatePackageInfo, 'coverage', 'coverageStatements', null, coverageToString(statement))
+                kbartImportService.createUpdateTippInfoByTippChange(processedTipp, processedUpdatePackageInfo, 'coverage', 'coverageStatements', null, "Created coverage: "+coverageToString(statement))
             }
             created++
         }
 
-        if (created || deleted || updated) {
+        if (created > 0 || deleted > 0) {
             processedTipp.kbartImportRunning = true
             processedTipp.lastUpdated = new Date()
             processedTipp.save(failOnError: true)
+            TIPPCoverageStatement.withSession { session -> session.flush()}
         }
 
-        TIPPCoverageStatement.withSession { session -> session.flush()}
-
-        Map result = [tippId: processedTipp.id, incoming: uniqueByKey.size(), unchanged: unchanged, created: created, deleted: deleted, updated: updated]
+        Map result = [tippId: processedTipp.id, incoming: uniqueByKey.size(), unchanged: unchanged, created: created, deleted: deleted, updated: 0]
 
         log.debug("KBART Coverage Sync successful: ${result}")
 
@@ -243,12 +162,26 @@ class KbartCoverageSyncService {
             return null
         }
 
+        if (value instanceof java.sql.Date) {
+            return value.toLocalDate()
+        }
+
         if (value instanceof Date) {
-            return value.time
+            return java.time.Instant.ofEpochMilli(value.time)
+                    .atZone(ZoneId.systemDefault())
+                    .toLocalDate()
+        }
+
+        if (value instanceof LocalDate) {
+            return value
         }
 
         if (value instanceof RefdataValue) {
-            return value.id ?: value.value
+            return value.id
+        }
+
+        if (value instanceof CharSequence) {
+            return clean(value)
         }
 
         return value
@@ -472,12 +405,6 @@ class KbartCoverageSyncService {
 
     List keyOf(def data) {
         return FIELDS.collect { String name ->
-            comparableValue(data."${name}")
-        }
-    }
-
-    private List identityKeyOf(def data) {
-        return IDENTITY_FIELDS.collect { String name ->
             comparableValue(data."${name}")
         }
     }
