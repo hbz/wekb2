@@ -189,6 +189,7 @@ class AutoUpdatePackagesService {
                     }
 
                     List<String> downloadErrors = []
+                    String lastDownloadError
 
                     for (URL candidate : candidates) {
 
@@ -213,6 +214,7 @@ class AutoUpdatePackagesService {
 
                             String message = "${getKbartProcessingErrorMessage(e)}"
                             downloadErrors.add(message)
+                            lastDownloadError = message
                             log.debug(message)
                         }
                     }
@@ -223,8 +225,13 @@ class AutoUpdatePackagesService {
 
                         String errorMessage = 'No valid KBART file found by URL.'
 
+                        if (lastDownloadError) {
+                            errorMessage += lastDownloadError
+                        }
+
                         if (downloadErrors) {
                             errorMessage += '\n' + downloadErrors.join('\n')
+                            log.warn(errorMessage)
                         }
                         throw new IOException(errorMessage)
                     }
