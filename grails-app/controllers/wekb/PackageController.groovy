@@ -182,11 +182,15 @@ class PackageController {
 
                                 tsvFile.transferTo(file)
 
+                                final Long pkgID = pkg.id
+                                final String threadName = "kImport${pkgID}"
+
+
                                 Set<Thread> threadSet = Thread.getAllStackTraces().keySet()
                                 Thread[] threadArray = threadSet.toArray(new Thread[threadSet.size()])
                                 boolean processRunning = false
                                 threadArray.each { Thread thread ->
-                                    if (thread.name == 'kImport' + pkg.id) {
+                                    if (thread.name == threadName) {
                                         processRunning = true
                                     }
                                 }
@@ -195,9 +199,20 @@ class PackageController {
                                     flash.error = 'A package update is already in progress. Please wait this has finished.'
                                 } else {
                                     executorService.execute({
-                                        Package aPackage = Package.get(pkg.id)
-                                        Thread.currentThread().setName('kImport' + pkg.id)
-                                        kbartProcessService.kbartImportManual(aPackage, file)
+                                        Thread currentThread = Thread.currentThread()
+                                        String originalThreadName = currentThread.name
+
+                                        try {
+                                            currentThread.name = threadName
+                                            Package.withNewSession {
+                                                kbartProcessService.kbartImportManual(pkgID, file)
+                                            }
+                                        } catch (Exception e) {
+                                            log.error("Error by updatePackageAllTitlesFromKbartSourceAdmin for Package ${pkgID}", e)
+
+                                        } finally {
+                                            currentThread.name = originalThreadName
+                                        }
                                     })
 
                                     flash.success = "The package update for Package '${pkg.name}' was started. This runs in the background. When the update has gone through, you will see this on the Update Info of the package tab."

@@ -222,115 +222,135 @@ class WorkflowService {
 
     private Map updatePackageAllTitlesFromKbartSourceAdmin(Package pkg) {
         Map result = [:]
-        log.info("updatePackageAllTitlesFromKbartSourceAdmin for Package ${pkg}..")
-
-        if (pkg && pkg.nominalPlatform && pkg.kbartSource && (pkg.kbartSource.url)) {
-            Set<Thread> threadSet = Thread.getAllStackTraces().keySet()
-            Thread[] threadArray = threadSet.toArray(new Thread[threadSet.size()])
-            boolean processRunning = false
-            threadArray.each { Thread thread ->
-                if (thread.name == 'uPFKS' + pkg.id) {
-                    processRunning = true
-                }
-            }
-
-            if (processRunning) {
-                result.error = 'A package update is already in progress. Please wait this has finished.'
-            } else {
-                executorService.execute({
-                    Package aPackage = Package.get(pkg.id)
-                    Thread.currentThread().setName('uPFKS' + pkg.id)
-                    autoUpdatePackagesService.lookupForSuccessfullUpdate(aPackage)
-                })
-
-                result.success = "The package update for Package '${pkg.name}' was started. This runs in the background. When the update has gone through, you will see this on the Auto Update Info of the package tab."
-            }
-        } else if (!pkg) {
+        if (!pkg) {
             result.error = "Unable to reference provided Package!"
-        } else if (!pkg.nominalPlatform) {
-            result.error = "Please check the Platform by the package! No Platform set!"
-        }else {
-            result.error = "Please check the source for validity! Check URL. THIS FUNCTION NOT WORKING!!!!!!! "
+            return result
         }
 
-        result.ref = grailsLinkGenerator.link(controller: 'resource', action: 'show', id: pkg.getOID(), absolute: true)
-        result
-    }
+        final Long pkgID = pkg.id
+        final String pkgName = pkg.name
+        final String pkgOID = pkg.getOID()
+        final String threadName = "uPFKS${pkgID}"
 
-    private Map updatePackageFromKbartSource(Package pkg) {
-        log.info("updatePackageFromKbartSource for Package ${pkg}..")
-        Map result = [:]
+        log.info("updatePackageAllTitlesFromKbartSourceAdmin for Package ${pkgID}")
 
-        if (pkg && pkg.nominalPlatform && pkg.kbartSource && (pkg.kbartSource.url || pkg.kbartSource.ftpServerUrl)) {
-            Set<Thread> threadSet = Thread.getAllStackTraces().keySet()
-            Thread[] threadArray = threadSet.toArray(new Thread[threadSet.size()])
-            boolean processRunning = false
-            threadArray.each { Thread thread ->
-                if (thread.name == 'uPFKS' + pkg.id) {
-                    processRunning = true
-                }
-            }
-
-            if (processRunning) {
-                result.error = 'A package update is already in progress. Please wait this has finished.'
-            } else {
-                executorService.execute({
-                    Package aPackage = Package.get(pkg.id)
-                    Thread.currentThread().setName('uPFKS' + pkg.id)
-                    autoUpdatePackagesService.startAutoPackageUpdate(aPackage)
-                })
-
-                result.success = "The package update for Package '${pkg.name}' was started. This runs in the background. When the update has gone through, you will see this on the Auto Update Info of the package tab."
-            }
-        } else if (!pkg) {
-            result.error = "Unable to reference provided Package!"
-        } else if (!pkg.nominalPlatform) {
+        if (!pkg.nominalPlatform) {
             result.error = "Please check the Platform by the package! No Platform set!"
-        }else {
+        } else if (!(pkg.kbartSource?.url || pkg.kbartSource?.ftpServerUrl)) {
             result.error = "Please check the source for validity! Check URL or FTP SERVER URL"
-        }
-
-        result.ref = grailsLinkGenerator.link(controller: 'resource', action: 'show', id: pkg.getOID(), absolute: true)
-
-        result
-    }
-
-    Map updateListOfPackageWithKbart(List<Package> packageList, List<CuratoryGroup> curatoryGroups){
-        Map result = [:]
-
-        Set<Thread> threadSetMain = Thread.getAllStackTraces().keySet()
-        Thread[] threadArrayMain = threadSetMain.toArray(new Thread[threadSetMain.size()])
-        boolean processRunningMain = false
-        threadArrayMain.each { Thread thread ->
-            if (thread.name == 'uOPWK' + curatoryGroups.id.join('_').substring(0,7)) {
-                processRunningMain = true
-            }
-        }
-
-        if (processRunningMain) {
-            result.error = "The package update for ${packageList.size()} Package is already running. Please wait this has finished."
+        } else if (Thread.getAllStackTraces().keySet().any {
+            it.name == threadName
+        }) {
+            result.error = "A package update is already in progress. Please wait until it has finished."
         } else {
             executorService.execute({
-                Thread.currentThread().setName('uOPWK' + curatoryGroups.id.join('_').substring(0,7))
+                Thread currentThread = Thread.currentThread()
+                String originalThreadName = currentThread.name
+                try {
+                    currentThread.name = threadName
+                    Package.withNewSession {
+                        autoUpdatePackagesService.lookupForSuccessfullUpdate(pkgID)
+                    }
 
-                    packageList.each { aPackage ->
-                        Package aPackage1 = Package.get(aPackage.id)
-
-                        try {
-                            autoUpdatePackagesService.startAutoPackageUpdate(aPackage1)
-                        }catch (Exception exception) {
-                            log.error("Error by updateListOfPackageWithKbart (${aPackage1.id} -> ${aPackage1.name}): ${exception.message}")
-                            //exception.printStackTrace()
-                        }
-
+                } catch (Exception e) {
+                    log.error("Error by updatePackageAllTitlesFromKbartSourceAdmin for Package ${pkgID}", e)
+                } finally {
+                    currentThread.name = originalThreadName
                 }
             })
 
-            result.message = "The package update for ${packageList.size()} Package was started. This runs in the background."
+            result.success = "The package update for Package '${pkgName}' was started. This runs in the background. When the update has gone through, you will see this on the Auto Update Info of the package tab."
         }
 
-        result
+        result.ref = grailsLinkGenerator.link(controller: 'resource', action: 'show', id: pkgOID, absolute: true)
 
+        return result
+    }
+
+    private Map updatePackageFromKbartSource(Package pkg) {
+        Map result = [:]
+
+        if (!pkg) {
+            result.error = "Unable to reference provided Package!"
+            return result
+        }
+
+        final Long pkgID = pkg.id
+        final String pkgName = pkg.name
+        final String pkgOID = pkg.getOID()
+        final String threadName = "uPFKS${pkgID}"
+
+        log.info("updatePackageFromKbartSource for Package ${pkgID}")
+
+        if (!pkg.nominalPlatform) {
+            result.error = "Please check the Platform by the package! No Platform set!"
+        } else if (!(pkg.kbartSource?.url || pkg.kbartSource?.ftpServerUrl)) {
+            result.error = "Please check the source for validity! Check URL or FTP SERVER URL"
+        } else if (Thread.getAllStackTraces().keySet().any {
+            it.name == threadName
+        }) {
+            result.error = "A package update is already in progress. Please wait until it has finished."
+        } else {
+            executorService.execute({
+                Thread currentThread = Thread.currentThread()
+                String originalThreadName = currentThread.name
+                try {
+                    currentThread.name = threadName
+                    Package.withNewSession {
+                        autoUpdatePackagesService.startAutoPackageUpdate(pkgID)
+                    }
+
+                } catch (Exception e) {
+                    log.error("Error by updatePackageFromKbartSource for Package ${pkgID}", e)
+                } finally {
+                    currentThread.name = originalThreadName
+                }
+            })
+            result.success = "The package update for Package '${pkgName}' was started. This runs in the background. When the update has gone through, you will see this on the Auto Update Info of the package tab."
+        }
+
+        result.ref = grailsLinkGenerator.link(controller: 'resource', action: 'show', id: pkgOID, absolute: true)
+
+        return result
+    }
+
+    Map updateListOfPackageWithKbart(List<Package> packageList, List<CuratoryGroup> curatoryGroups) {
+        Map result = [:]
+        final List<Long> packageIDs = packageList.collect {it.id as Long}.unique()
+
+        final String groupKey = curatoryGroups.collect {it.id}.join('_').take(7)
+
+        final String threadName = "uOPWK${groupKey}"
+
+        if (Thread.getAllStackTraces().keySet().any {
+            it.name == threadName
+        }) {
+            result.error = "The package update for ${packageIDs.size()} packages is already running. Please wait until it has finished."
+            return result
+        }
+        executorService.execute({
+            Thread currentThread = Thread.currentThread()
+            String originalThreadName = currentThread.name
+
+            try {
+                currentThread.name = threadName
+                packageIDs.each { Long pkgID ->
+                    try {
+                        Package.withNewSession {
+                            autoUpdatePackagesService.startAutoPackageUpdate(pkgID)
+                        }
+                    } catch (Exception e) {
+                        log.error("Error by updateListOfPackageWithKbart for Package ${pkgID}", e)
+                    }
+                }
+            } finally {
+                currentThread.name = originalThreadName
+            }
+        })
+
+        result.message = "The package update for ${packageIDs.size()} packages was started. This runs in the background."
+
+        return result
     }
 
     private Map deleteIdentifierNamespace(IdentifierNamespace identifierNamespace) {

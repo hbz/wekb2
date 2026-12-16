@@ -113,11 +113,10 @@ class KbartProcessService {
     ].toSet().asImmutable()
 
     @NotTransactional
-    void kbartImportManual(Package pkg, File tsvFile){
-        log.info("Beginn kbartImportManual ${pkg.name}")
+    void kbartImportManual(Long pkgID, File tsvFile){
+        log.info("Beginn kbartImportManual ${pkgID}")
         List kbartRows = []
         String lastUpdateURL = ""
-        Long pkgID = pkg.id
 
         Long updatePackageInfoID = UpdatePackageInfo.withNewTransaction {
 
@@ -180,13 +179,13 @@ class KbartProcessService {
                     folder.mkdirs()
                 }
 
-                String packageName = "${pkg.id}"
+                String packageName = "${pkgID}"
 
                 Path source = new File("${fPathSource}/${packageName}").toPath()
                 Path target = new File("${fPathTarget}/${packageName}").toPath()
                 Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING)
 
-                updatePackageInfo = kbartImportProcess(kbartRows, pkg.id, lastUpdateURL, updatePackageInfoID)
+                updatePackageInfo = kbartImportProcess(kbartRows, pkgID, lastUpdateURL, updatePackageInfoID)
             }
 
             UpdatePackageInfo.withNewSession {
@@ -229,7 +228,7 @@ class KbartProcessService {
                 info.save(failOnError: true, flush: true)
             }
         }
-        log.info("End kbartImportManual ${pkg.name}")
+        log.info("End kbartImportManual ${pkgID}")
     }
 
     @NotTransactional

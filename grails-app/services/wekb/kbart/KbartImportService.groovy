@@ -286,105 +286,169 @@ class KbartImportService {
     }
 
     boolean checkAndSetByChangedValue(Map result, TitleInstancePackagePlatform tipp, String type, UpdatePackageInfo update, Map row, String source, String property, boolean acceptNullValue = true, String category = null) {
-        if (!row.containsKey(source) && !acceptNullValue) return result.changedTipp == true
+
+        if (!row.containsKey(source) && !acceptNullValue) {
+            return result.changedTipp == true
+        }
+
         Object raw = row.containsKey(source) ? row[source] : null
         Object oldValue = tipp[property]
         Object newValue = null
         if (raw != null && raw.toString().trim()) {
             String text = raw.toString().trim()
             switch (type) {
-                case 'Date': newValue = parseDatebyCreateTipp(text, source); break
-                case 'RefDataValue':
-                    if (source == 'medium') newValue = determineMediumRef(text)
-                    else if (source == 'publication_type') newValue = determinePublicationType(text)
-                    else newValue = RefdataCategory.lookup(category, text)
-                    if (!newValue) throw new IllegalArgumentException("Unknown reference value '${text}' for ${source}")
+                case 'Date': newValue = parseDatebyCreateTipp(text, source)
+                    if (newValue == null) {
+                        throw new IllegalArgumentException("Invalid date '${text}' for ${source}")
+                    }
                     break
-                case 'String': newValue = (source == 'title_url') ? text : raw.toString(); break
-                default: throw new IllegalArgumentException("Unsupported data type ${type} for ${source}")
+                case 'RefDataValue':
+                    if (source == 'medium') {
+                        newValue = determineMediumRef(text)
+                    } else if (source == 'publication_type') {
+                        newValue = determinePublicationType(text)
+                    } else {
+                        newValue = RefdataCategory.lookup(category, text)
+                    }
+                    if (!newValue) {
+                        throw new IllegalArgumentException("Unknown reference value '${text}' for ${source}")
+                    }
+                    break
+                case 'String':
+                    newValue = source == 'title_url' ? text : raw.toString()
+                    break
+                default:
+                    throw new IllegalArgumentException("Unsupported data type ${type} for ${source}")
             }
+
         } else if (!acceptNullValue) {
             return result.changedTipp == true
         }
-        boolean changed = (type == 'String') ?
-                !renderObjectValue(oldValue).equalsIgnoreCase(renderObjectValue(newValue)) :
-                oldValue != newValue
-        if (changed) {
-            if (result.newTipp != true) {
-                createUpdateTippInfoByTippChange(tipp, update, source, property, renderObjectValue(oldValue), renderObjectValue(newValue))
-            }
-            tipp[property] = newValue
+
+        if (!hasValueChanged(oldValue, newValue, type)) {
+            return result.changedTipp == true
         }
-        return (result.changedTipp == true) || changed
+
+        String oldRenderedValue = renderObjectValue(oldValue)
+        String newRenderedValue = renderObjectValue(newValue)
+
+        tipp[property] = newValue
+
+        return registerTippChange(result, tipp, update, source, property, oldRenderedValue, newRenderedValue)
     }
 
-    boolean createOrUpdateIdentifierForTipp(Map result, TitleInstancePackagePlatform tipp, String namespaceValue, String value, String source, UpdatePackageInfo update) {
+    boolean createOrUpdateIdentifierForTipp(Map result, TitleInstancePackagePlatform tipp, String namespaceValue, String value, String source, UpdatePackageInfo update, boolean acceptNullValue = false) {
         String newValue = value?.trim()
-        if (!newValue) throw new IllegalArgumentException("Empty identifier for ${source}")
+        if (!newValue && namespaceValue == 'title_id') {
+            throw new IllegalArgumentException("Empty title_id for ${source}")
+        }
+
+        if (!newValue && !acceptNullValue) {
+            throw new IllegalArgumentException("Empty identifier for ${source}")
+        }
 
         IdentifierNamespace namespace = IdentifierNamespace.findByValueAndTargetType(namespaceValue, RDStore.IDENTIFIER_NAMESPACE_TARGET_TYPE_TIPP)
 
-        if (!namespace) throw new IllegalStateException("Unknown identifier namespace ${namespaceValue} for ${source}")
+        if (!namespace) {
+            throw new IllegalStateException("Unknown identifier namespace ${namespaceValue} for ${source}")
+        }
 
-        if (namespace.pattern && !(newValue ==~ java.util.regex.Pattern.compile(namespace.pattern))) {
+        if (newValue && namespace.pattern && !(newValue ==~ java.util.regex.Pattern.compile(namespace.pattern))) {
             throw new IllegalArgumentException("Invalid identifier '${newValue}' for ${source}")
         }
 
-        List<Identifier> existing = (tipp.ids ?: []).findAll { it.namespace?.id == namespace.id } as List<Identifier>
-        if (existing.size() == 1 && existing.first().value == newValue)
-            return result.changedTipp == true
+        List<Identifier> existing = (tipp.ids ?: []).findAll {it.namespace?.id == namespace.id} as List<Identifier>
 
-        String oldValue = existing*.value.join('; ')
+        // Kein vorhandener und kein neuer Identifier
+        if (!existing && !newValue) {
+            return result.changedTipp == true
+        }
+
+        // Identifier ist unverändert
+        if (existing.size() == 1 && existing.first().value == newValue) {
+            return result.changedTipp == true
+        }
+
+        String oldValue = existing*.value.sort().join('; ')
+
+        // Alte Identifier entfernen
         existing.each { Identifier identifier ->
             tipp.removeFromIds(identifier)
             identifier.delete(failOnError: true)
         }
-        Identifier created = new Identifier(namespace: namespace, value: newValue, tipp: tipp)
-        created.save(failOnError: true)
-        if (result.newTipp != true) {
-            createUpdateTippInfoByTippChange(tipp, update, source, "identifiers[${namespaceValue}]", oldValue, newValue)
+
+        // Neuen Identifier anlegen, sofern vorhanden
+        if (newValue) {
+            Identifier created = new Identifier(
+                    namespace: namespace,
+                    value: newValue,
+                    tipp: tipp)
+
+            tipp.addToIds(created)
+
+            created.save(failOnError: true)
         }
-        return true
+
+        return registerTippChange(result, tipp, update, source, "identifiers[${namespaceValue}]", oldValue, newValue ?: ''
+        )
     }
 
     boolean createOrUpdatePrice(Map result, TitleInstancePackagePlatform tipp, RefdataValue type, RefdataValue currency, String price, String source, UpdatePackageInfo update) {
-        if (!type || !currency)
+        if (!type || !currency) {
             throw new IllegalArgumentException("Price type or currency missing for ${source}")
+        }
 
         List<TippPrice> existing = TippPrice.findAllByTippAndPriceTypeAndCurrency(tipp, type, currency)
         String raw = price?.trim()
-        if (!raw) {
-            if (!existing) return result.changedTipp == true
-            String oldValue = existing*.price.join('; ')
-            existing.each { TippPrice entry ->
-                tipp.removeFromPrices(entry)
-                entry.delete(failOnError: true)
+        BigDecimal amount = null
+
+        if (raw) {
+            String normalized = raw.replaceAll('[,.](\\d{3})(?=[,.]|$)', '$1').replace(',', '.')
+
+            try {
+                amount = new BigDecimal(normalized)
+
+            } catch (NumberFormatException e) {
+                throw new IllegalArgumentException("Invalid price '${raw}' for ${source}", e)
             }
-            if (result.newTipp != true) {
-                createUpdateTippInfoByTippChange(tipp, update, source, "prices[${type.value}]", oldValue, '')
+
+            if (amount.signum() < 0) {
+                throw new IllegalArgumentException("Negative price '${raw}' for ${source}")
             }
-            return true
         }
 
-        String normalized = raw.replaceAll('[,.](\\d{3})(?=[,.]|$)', '$1').replace(',', '.')
-        BigDecimal amount
-        try { amount = new BigDecimal(normalized) }
-        catch (NumberFormatException e) { throw new IllegalArgumentException("Invalid price '${raw}' for ${source}", e) }
-        if (amount.signum() < 0) throw new IllegalArgumentException("Negative price '${raw}' for ${source}")
-        if (existing.size() == 1 && new BigDecimal(existing.first().price.toString()).compareTo(amount) == 0) {
+        // Kein vorhandener und kein neuer Preis
+        if (!existing && amount == null) {
             return result.changedTipp == true
         }
-        String oldValue = existing*.price.join('; ')
+
+        // Preis ist unverändert
+        if (existing.size() == 1 && amount != null && new BigDecimal(existing.first().price.toString()).compareTo(amount) == 0) {
+            return result.changedTipp == true
+        }
+
+        String oldValue = existing.collect { TippPrice entry ->
+            new BigDecimal(entry.price.toString()).toPlainString()
+        }.sort().join('; ')
+
+        // Vorhandene Preise entfernen
         existing.each { TippPrice entry ->
             tipp.removeFromPrices(entry)
             entry.delete(failOnError: true)
         }
-        new TippPrice(tipp: tipp, priceType: type, currency: currency,
-                price: amount).save(failOnError: true)
-        if (result.newTipp != true) {
-            createUpdateTippInfoByTippChange(tipp, update, source, "prices[${type.value}]", oldValue, amount.toPlainString())
+
+        // Neuen Preis anlegen
+        if (amount != null) {
+            TippPrice created = new TippPrice(
+                    tipp: tipp,
+                    priceType: type,
+                    currency: currency,
+                    price: amount)
+            tipp.addToPrices(created)
+            created.save(failOnError: true)
         }
-        return true
+
+        return registerTippChange(result, tipp, update, source, "prices[${type.value}][${currency.value}]", oldValue, amount != null ? amount.toPlainString() : '')
     }
 
     LinkedHashMap updateTippWithKbart(LinkedHashMap result, TitleInstancePackagePlatform tipp, Map tippMap, UpdatePackageInfo updatePackageInfo) {
@@ -907,6 +971,39 @@ class KbartImportService {
         }
 
         return newtippIdList
+    }
+
+    private boolean hasValueChanged(Object oldValue, Object newValue, String type) {
+
+        if (oldValue == null && newValue == null) {
+            return false
+        }
+
+        if (oldValue == null || newValue == null) {
+            return true
+        }
+
+        switch (type) {
+            case 'String':
+                return !oldValue.toString().equals(newValue.toString())
+            case 'Date':
+                return ((Date) oldValue).time != ((Date) newValue).time
+            case 'RefDataValue':
+                return oldValue.id != newValue.id
+            default:
+                return oldValue != newValue
+        }
+    }
+
+    private boolean registerTippChange(Map result, TitleInstancePackagePlatform tipp, UpdatePackageInfo update, String source, String property, String oldValue, String newValue) {
+
+        if (result.newTipp != true) {
+            createUpdateTippInfoByTippChange(tipp, update, source, property, oldValue, newValue)
+        }
+
+        result.changedTipp = true
+
+        return true
     }
 
 }

@@ -14,6 +14,7 @@ import groovyx.gpars.GParsPool
 import wekb.tools.HttpConnectToolkit
 import wekb.tools.KbartFileToolkit
 
+import java.util.concurrent.ConcurrentHashMap
 import java.util.zip.ZipException
 
 import javax.net.ssl.SSLException
@@ -27,6 +28,8 @@ class AutoUpdatePackagesService {
     ExportService exportService
 
     static final THREAD_POOL_SIZE = 4
+
+    private final Set<Long> runningPackages = ConcurrentHashMap.newKeySet()
 
     @NotTransactional
     void findPackageToUpdateOnAutoUpdate() {
@@ -97,17 +100,18 @@ class AutoUpdatePackagesService {
 
     @NotTransactional
     void startAutoPackageUpdate(Long pkgID) {
-        log.info("Begin startAutoPackageUpdate Package ID=${pkgID}")
-
-        Map<String, Long> statusIds = RefdataValue.withNewTransaction {
-            return [
-                    successful: RDStore.UPDATE_STATUS_SUCCESSFUL.id,
-                    failed    : RDStore.UPDATE_STATUS_FAILED.id,
-                    warning   : RDStore.UPDATE_STATUS_WARNING.id,
-                    info      : RDStore.UPDATE_STATUS_INFO.id
-            ]
+        if (!pkgID) {
+            return
         }
 
+        if (!runningPackages.add(pkgID)) {
+
+            log.warn("Package update already running: ${pkgID}")
+
+            return
+        }
+
+        Map<String, Long> statusIds = [:]
 
         Date startTime = new Date()
         Long infoID = null
@@ -116,6 +120,20 @@ class AutoUpdatePackagesService {
         String currentFileHash = null
 
         try {
+
+            log.info("Begin startAutoPackageUpdate Package ID=${pkgID}")
+
+            statusIds = RefdataValue.withNewTransaction {
+
+                return [
+                        successful: RDStore.UPDATE_STATUS_SUCCESSFUL.id,
+                        failed    : RDStore.UPDATE_STATUS_FAILED.id,
+                        warning   : RDStore.UPDATE_STATUS_WARNING.id,
+                        info      : RDStore.UPDATE_STATUS_INFO.id
+                ]
+            }
+
+
             Map state = Package.withNewTransaction {
                 Package p = Package.get(pkgID)
                 KbartSource source = p.kbartSource
@@ -327,19 +345,7 @@ class AutoUpdatePackagesService {
 
             KbartFileToolkit.checkInterrupted()
 
-            UpdatePackageInfo info = UpdatePackageInfo.withNewTransaction {
-
-                UpdatePackageInfo.get(infoID)
-            }
-
-            if (!info) {
-
-                throw new IllegalStateException(
-                        "UpdatePackageInfo not found: ${infoID}"
-                )
-            }
-
-            List rows = kbartProcessService.kbartProcess(file, lastUpdateURL, info.id)
+            List rows = kbartProcessService.kbartProcess(file, lastUpdateURL, infoID)
 
             if (!rows) {
 
@@ -366,17 +372,7 @@ class AutoUpdatePackagesService {
 
             KbartFileToolkit.checkInterrupted()
 
-            Package pkg = Package.withNewTransaction {
-
-                Package.get(pkgID)
-            }
-
-            if (!pkg) {
-
-                throw new IllegalStateException("Package not found: ${pkgID}")
-            }
-
-            UpdatePackageInfo result = kbartProcessService.kbartImportProcess(rows, pkg.id, lastUpdateURL, info.id, currentFileHash)
+            UpdatePackageInfo result = kbartProcessService.kbartImportProcess(rows, pkgID, lastUpdateURL, infoID, currentFileHash)
 
             if (!result) {
 
@@ -410,11 +406,8 @@ class AutoUpdatePackagesService {
             try {
 
                 Package.withNewTransaction {
-
                     Package processedPkg = Package.get(pkgID)
-
                     if (processedPkg) {
-
                         kbartProcessService.cleanUpUpdateInfosTables(processedPkg)
                     }
                 }
@@ -424,42 +417,41 @@ class AutoUpdatePackagesService {
                 log.error("Cannot clean up update logs for package ${pkgID}", cleanupError)
 
             } finally {
-
                 KbartFileToolkit.deleteTemporaryFile(file)
-
-                log.info(
-                        "End startAutoPackageUpdate Package ID=${pkgID}"
-                )
+                runningPackages.remove(pkgID)
+                log.info("End startAutoPackageUpdate Package ID=${pkgID}")
             }
         }
     }
 
     private Long createAutoUpdateInfo(Long pkgID, Long statusId, String description, boolean completed, Date startTime = new Date()) {
-        UpdatePackageInfo.withNewTransaction {
-            Package p = Package.get(pkgID)
-            if (!p) throw new IllegalStateException("Package not found: ${pkgID}")
+        return UpdatePackageInfo.withNewSession {
+            UpdatePackageInfo.withNewTransaction {
+                Package p = Package.get(pkgID)
+                if (!p) throw new IllegalStateException("Package not found: ${pkgID}")
 
-            RefdataValue status = RefdataValue.get(statusId)
+                RefdataValue status = RefdataValue.get(statusId)
 
-            if (!status) {
-                throw new IllegalStateException("RefdataValue not found: ${statusId}")
+                if (!status) {
+                    throw new IllegalStateException("RefdataValue not found: ${statusId}")
+                }
+
+                KbartSource source = p.kbartSource
+                UpdatePackageInfo info = new UpdatePackageInfo(
+                        pkg: p,
+                        startTime: startTime,
+                        endTime: completed ? new Date() : null,
+                        status: status,
+                        description: description,
+                        onlyRowsWithLastChanged: false,
+                        automaticUpdate: true,
+                        kbartHasWekbFields: false,
+                        lastRun: source?.lastRun,
+                        frequency: source?.frequency)
+                fillAutoUpdateCounts(info, p)
+                info.save(flush: true, failOnError: true)
+                info.id as Long
             }
-
-            KbartSource source = p.kbartSource
-            UpdatePackageInfo info = new UpdatePackageInfo(
-                    pkg: p,
-                    startTime: startTime,
-                    endTime: completed ? new Date() : null,
-                    status: status,
-                    description: description,
-                    onlyRowsWithLastChanged: false,
-                    automaticUpdate: true,
-                    kbartHasWekbFields: false,
-                    lastRun: source?.lastRun,
-                    frequency: source?.frequency)
-            fillAutoUpdateCounts(info, p)
-            info.save(flush: true, failOnError: true)
-            info.id as Long
         }
     }
 
@@ -471,11 +463,22 @@ class AutoUpdatePackagesService {
     }
 
     private void updateAutoInfo(Long infoID, Map changes) {
-        UpdatePackageInfo.withNewTransaction {
-            UpdatePackageInfo info = UpdatePackageInfo.get(infoID)
-            if (!info) throw new IllegalStateException("UpdatePackageInfo not found: ${infoID}")
-            changes.each { String key, Object value -> info."${key}" = value }
-            info.save(failOnError: true)
+        UpdatePackageInfo.withNewSession {
+            UpdatePackageInfo.withNewTransaction {
+                UpdatePackageInfo info = UpdatePackageInfo.get(infoID)
+                if (!info) {
+                    throw new IllegalStateException("UpdatePackageInfo not found: ${infoID}")
+                }
+
+                log.debug("updateAutoInfo BEFORE: ID=${info.id}, " + "version=${info.version}")
+
+                changes.each { String key, Object value -> info[key] = value}
+
+                if (info.isDirty()) {
+                    info.save(failOnError: true, flush: true)
+                    log.debug("updateAutoInfo AFTER: ID=${info.id}, " + "version=${info.version}")
+                }
+            }
         }
     }
 
@@ -501,13 +504,11 @@ class AutoUpdatePackagesService {
 
 
     @NotTransactional
-    void lookupForSuccessfullUpdate(Package pkg) {
+    void lookupForSuccessfullUpdate(Long pkgID) {
 
-        if (!pkg?.id) {
+        if (!pkgID) {
             return
         }
-
-        Long pkgID = pkg.id as Long
 
         Map state = Package.withNewTransaction {
 
