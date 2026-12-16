@@ -52,7 +52,7 @@ class ExportService {
             }
             outputStream.close()
         }else if (pkg.kbartSource && pkg.kbartSource.ftpServerUrl) {
-            File file = FtpConnectToolKit.ftpConnectAndGetFile(pkg.kbartSource)
+            File file = FtpConnectToolKit.ftpConnectAndGetFile(pkg.kbartSource.ftpServerUrl, pkg.kbartSource.ftpDirectory, pkg.kbartSource.ftpFileName, pkg.kbartSource.ftpUsername, pkg.kbartSource.ftpPassword)
             if(file)
                 outputStream << file.bytes
             outputStream.close()

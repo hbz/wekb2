@@ -473,7 +473,7 @@ class FtpConnectToolKit {
     }
 
 
-    static File ftpConnectAndGetFile(KbartSource kbartSource) throws Exception {
+    static File ftpConnectAndGetFile(String ftpServerUrl, String ftpDirectory, String ftpFileName, String ftpUsername, String ftpPassword) throws Exception {
 
         File targetFile = null
 
@@ -483,15 +483,11 @@ class FtpConnectToolKit {
 
             KbartFileToolkit.checkInterrupted()
 
-            if (!kbartSource) {
-                throw new IllegalArgumentException('No KBART source defined.')
-            }
+            String remotePath = buildRemotePath(ftpDirectory, ftpFileName)
 
-            String remotePath = buildRemotePath(kbartSource.ftpDirectory, kbartSource.ftpFileName)
+            targetFile = KbartFileToolkit.createTemporaryFile(KbartFileToolkit.determineFileSuffix(ftpFileName), DOWNLOAD_DIRECTORY)
 
-            targetFile = KbartFileToolkit.createTemporaryFile(KbartFileToolkit.determineFileSuffix(kbartSource.ftpFileName), DOWNLOAD_DIRECTORY)
-
-            downloadFile(kbartSource.ftpServerUrl, kbartSource.ftpUsername, kbartSource.ftpPassword, remotePath, targetFile)
+            downloadFile(ftpServerUrl, ftpUsername, ftpPassword, remotePath, targetFile)
 
             successful = true
 

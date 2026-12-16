@@ -47,22 +47,22 @@ class AutoUpdatePackagesService {
                     Map packageRun = Package.withNewTransaction {
                         Package p = Package.get(pkgID)
                         if (!p.kbartSource)
-                            return [run: false, message: 'No Source set. Update is not starting.', status: RDStore.UPDATE_STATUS_FAILED]
+                            return [run: false, message: 'No Source set. Update is not starting.', statusId: RDStore.UPDATE_STATUS_FAILED.id]
                         if (p.kbartSource.status in [RDStore.KBC_STATUS_REMOVED, RDStore.KBC_STATUS_DELETED]) {
-                            return [run: false, message: 'Source status is deleted or removed. Update is not starting.', status: RDStore.UPDATE_STATUS_FAILED]
+                            return [run: false, message: 'Source status is deleted or removed. Update is not starting.', statusId: RDStore.UPDATE_STATUS_FAILED.id]
                         }
                         if (p.status in [RDStore.KBC_STATUS_REMOVED, RDStore.KBC_STATUS_DELETED]) {
-                            return [run: false, message: 'Package status is deleted or removed. Update is not starting.', status: RDStore.UPDATE_STATUS_INFO]
+                            return [run: false, message: 'Package status is deleted or removed. Update is not starting.', statusId: RDStore.UPDATE_STATUS_INFO.id]
                         }
                         if (!p.kbartSource.frequency) {
-                            return [run: false, message: 'Source frequency is not set. Update is not starting.', status: RDStore.UPDATE_STATUS_FAILED]
+                            return [run: false, message: 'Source frequency is not set. Update is not starting.', statusId: RDStore.UPDATE_STATUS_FAILED.id]
                         }
                         [run: p.kbartSource.needsUpdate()]
                     }
                     if (packageRun.run) {
                         startAutoPackageUpdate(pkgID)
                     } else if (packageRun.message) {
-                        createAutoUpdateInfo(pkgID, packageRun.status, packageRun.message, true)
+                        createAutoUpdateInfo(pkgID, packageRun.statusId, packageRun.message, true)
                     }
                 } catch (Exception e) {
                     log.error("Automatic KBART update failed for package ${pkgID}", e)
@@ -79,6 +79,7 @@ class AutoUpdatePackagesService {
                     } catch (Exception mailError) {
                         log.error("Unable to send automatic update failure email for package ${pkgID}", mailError)
                     }
+                    e.printStackTrace()
                 }
             }
         }
@@ -97,6 +98,17 @@ class AutoUpdatePackagesService {
     @NotTransactional
     void startAutoPackageUpdate(Long pkgID) {
         log.info("Begin startAutoPackageUpdate Package ID=${pkgID}")
+
+        Map<String, Long> statusIds = RefdataValue.withNewTransaction {
+            return [
+                    successful: RDStore.UPDATE_STATUS_SUCCESSFUL.id,
+                    failed    : RDStore.UPDATE_STATUS_FAILED.id,
+                    warning   : RDStore.UPDATE_STATUS_WARNING.id,
+                    info      : RDStore.UPDATE_STATUS_INFO.id
+            ]
+        }
+
+
         Date startTime = new Date()
         Long infoID = null
         String lastUpdateURL = ''
@@ -108,10 +120,11 @@ class AutoUpdatePackagesService {
                 Package p = Package.get(pkgID)
                 KbartSource source = p.kbartSource
                 if (source.status in [RDStore.KBC_STATUS_REMOVED, RDStore.KBC_STATUS_DELETED]) {
-                    return [error: "Source status is ${source.status?.value}. Update is not starting.", status: RDStore.UPDATE_STATUS_INFO]
+                    return [error: "Source status is ${source.status?.value}. Update is not starting.", statusId: RDStore.UPDATE_STATUS_INFO.id]
                 }
-                if (!p.nominalPlatform) return [error: 'No platform is set for this package.', status: RDStore.UPDATE_STATUS_FAILED]
-                [method: source.defaultSupplyMethod,
+                if (!p.nominalPlatform) return [error: 'No platform is set for this package.', statusId: RDStore.UPDATE_STATUS_FAILED.id]
+                [fromFTP: source.defaultSupplyMethod?.id == RDStore.KS_DSMETHOD_FTP.id,
+                 fromURL: source.defaultSupplyMethod?.id == RDStore.KS_DSMETHOD_HTTP_URL.id,
                  ftpServerUrl: source.ftpServerUrl,
                  url: source.url,
                  urlToken     : source.urlToken,
@@ -123,15 +136,15 @@ class AutoUpdatePackagesService {
             }
 
             if (state.error) {
-                createAutoUpdateInfo(pkgID, state.status, state.error, true)
+                createAutoUpdateInfo(pkgID, state.statusId, state.error, true)
                 return
             }
-            infoID = createAutoUpdateInfo(pkgID, RDStore.UPDATE_STATUS_SUCCESSFUL, 'Starting package update.', false, startTime)
+            infoID = createAutoUpdateInfo(pkgID, statusIds.successful, 'Starting package update.', false, startTime)
             lastUpdateURL = state.lastUpdateUrl ?: state.url ?: ''
 
 
-            boolean fromFTP = state.method == RDStore.KS_DSMETHOD_FTP
-            boolean fromURL = state.method == RDStore.KS_DSMETHOD_HTTP_URL
+            boolean fromFTP = state.fromFTP
+            boolean fromURL = state.fromURL
 
             try {
 
@@ -155,7 +168,7 @@ class AutoUpdatePackagesService {
                         throw new IOException('KBART source no longer exists.')
                     }
 
-                    file = downloadAndPrepareKbartFile {FtpConnectToolKit.ftpConnectAndGetFile(source)}
+                    file = downloadAndPrepareKbartFile {FtpConnectToolKit.ftpConnectAndGetFile(source.ftpServerUrl, source.ftpDirectory, source.ftpFileName, source.ftpUsername, source.ftpPassword)}
 
                 } else if (fromURL) {
 
@@ -257,7 +270,7 @@ class AutoUpdatePackagesService {
 
                 currentFileHash = FileCheck.computeHash(file)
 
-                if (!FileCheck.hasFileChanged(source, currentFileHash)) {
+                if (!FileCheck.hasFileChanged(source.kbartFileHash, currentFileHash)) {
                     KbartSource.withNewTransaction {
 
                         KbartSource processedSource = KbartSource.get(state.sourceID)
@@ -268,7 +281,7 @@ class AutoUpdatePackagesService {
                         }
                     }
 
-                    finishAutoInfo(infoID, RDStore.UPDATE_STATUS_INFO, 'No changes in file; same file as last update.', lastUpdateURL)
+                    finishAutoInfo(infoID, statusIds.info, 'No changes in file; same file as last update.', lastUpdateURL)
                     KbartFileToolkit.deleteTemporaryFile(file)
                     file = null
 
@@ -298,7 +311,7 @@ class AutoUpdatePackagesService {
 
                 try {
 
-                    finishAutoInfo(infoID, RDStore.UPDATE_STATUS_FAILED, errorMessage, lastUpdateURL)
+                    finishAutoInfo(infoID, statusIds.failed, errorMessage, lastUpdateURL)
 
                 } finally {
 
@@ -326,7 +339,7 @@ class AutoUpdatePackagesService {
                 )
             }
 
-            List rows = kbartProcessService.kbartProcess(file, lastUpdateURL, info)
+            List rows = kbartProcessService.kbartProcess(file, lastUpdateURL, info.id)
 
             if (!rows) {
 
@@ -345,7 +358,7 @@ class AutoUpdatePackagesService {
                         }
 
                 if (!preserveStatus) {
-                    finishAutoInfo(infoID, RDStore.UPDATE_STATUS_FAILED, 'The KBART file contains no rows.', lastUpdateURL)
+                    finishAutoInfo(infoID, statusIds.failed, 'The KBART file contains no rows.', lastUpdateURL)
                 }
 
                 return
@@ -363,7 +376,7 @@ class AutoUpdatePackagesService {
                 throw new IllegalStateException("Package not found: ${pkgID}")
             }
 
-            UpdatePackageInfo result = kbartProcessService.kbartImportProcess(rows, pkg, lastUpdateURL, info, currentFileHash)
+            UpdatePackageInfo result = kbartProcessService.kbartImportProcess(rows, pkg.id, lastUpdateURL, info.id, currentFileHash)
 
             if (!result) {
 
@@ -376,16 +389,18 @@ class AutoUpdatePackagesService {
                 }
             }
 
-            if (resultStatusId != RDStore.UPDATE_STATUS_SUCCESSFUL.id) {
+            if (resultStatusId != statusIds.successful) {
                 log.warn("KBART import was not fully successful for package ${pkgID}; source hash will not be updated.")
                 return
             }
         } catch (Exception e) {
             log.error("Error by startAutoPackageUpdate for package ${pkgID}", e)
+
+            e.printStackTrace()
+
             if (infoID) {
                 try {
-                    finishAutoInfo(infoID, RDStore.UPDATE_STATUS_FAILED,
-                            "KBART update failed: ${e.message}", lastUpdateURL)
+                    finishAutoInfo(infoID, statusIds.failed,"KBART update failed: ${e.message}", lastUpdateURL)
                 } catch (Exception loggingError) {
                     log.error("Cannot save failure status for UpdatePackageInfo ${infoID}", loggingError)
                 }
@@ -419,10 +434,17 @@ class AutoUpdatePackagesService {
         }
     }
 
-    private Long createAutoUpdateInfo(Long pkgID, def status, String description, boolean completed, Date startTime = new Date()) {
+    private Long createAutoUpdateInfo(Long pkgID, Long statusId, String description, boolean completed, Date startTime = new Date()) {
         UpdatePackageInfo.withNewTransaction {
             Package p = Package.get(pkgID)
             if (!p) throw new IllegalStateException("Package not found: ${pkgID}")
+
+            RefdataValue status = RefdataValue.get(statusId)
+
+            if (!status) {
+                throw new IllegalStateException("RefdataValue not found: ${statusId}")
+            }
+
             KbartSource source = p.kbartSource
             UpdatePackageInfo info = new UpdatePackageInfo(
                     pkg: p,
@@ -457,10 +479,16 @@ class AutoUpdatePackagesService {
         }
     }
 
-    private void finishAutoInfo(Long infoID, def status, String description, String url) {
+    private void finishAutoInfo(Long infoID, Long statusId, String description, String url) {
         UpdatePackageInfo.withNewTransaction {
             UpdatePackageInfo info = UpdatePackageInfo.get(infoID)
             if (!info) throw new IllegalStateException("UpdatePackageInfo not found: ${infoID}")
+
+            RefdataValue status = RefdataValue.get(statusId)
+            if (!status) {
+                throw new IllegalStateException("RefdataValue not found: ${statusId}")
+            }
+
             Package pkg = Package.get(info.pkg.id)
             info.status = status
             info.description = description

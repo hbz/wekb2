@@ -8,17 +8,13 @@ class FileCheck {
 
     private static final String HASH_ALGORITHM = 'SHA-512'
 
-    static boolean hasFileChanged(KbartSource kbartSource, String currentHash) {
-
-        if (!kbartSource) {
-            throw new IllegalArgumentException('KBART source must not be null.')
-        }
+    static boolean hasFileChanged(String kbartFileHash, String currentHash) {
 
         if (!currentHash?.trim()) {
             throw new IllegalArgumentException('KBART file hash must not be empty.')
         }
 
-        return currentHash != kbartSource.kbartFileHash
+        return currentHash != kbartFileHash
     }
 
     static String computeHash(File file) throws IOException {

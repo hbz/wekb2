@@ -42,7 +42,7 @@ class AdminService {
                     }
 
                 } else if (kbartSource.ftpServerUrl) {
-                    File file = FtpConnectToolKit.ftpConnectAndGetFile(kbartSource)
+                    File file = FtpConnectToolKit.ftpConnectAndGetFile(kbartSource.ftpServerUrl, kbartSource.ftpDirectory, kbartSource.ftpFileName, kbartSource.ftpUsername, kbartSource.ftpPassword)
                     if (file) {
                         String newHash = FileCheck.computeHash(file)
                         kbartSource.kbartFileHash = newHash

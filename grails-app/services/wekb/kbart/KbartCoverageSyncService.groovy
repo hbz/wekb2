@@ -39,7 +39,7 @@ class KbartCoverageSyncService {
     ]
 
     @Transactional
-    Map createOrUpdateCoverageForTipp(TitleInstancePackagePlatform tipp, List coverage, UpdatePackageInfo updatePackageInfo, boolean newTipp = false) {
+    Map createOrUpdateCoverageForTipp(TitleInstancePackagePlatform tipp, List coverage, Long updatePackageInfoID, boolean newTipp = false) {
 
         if (!tipp?.id) {
             throw new IllegalArgumentException('No TIPP')
@@ -48,8 +48,10 @@ class KbartCoverageSyncService {
             throw new IllegalArgumentException('No coverages')
         }
 
-        if (!updatePackageInfo?.id) {
-            throw new IllegalArgumentException('No UpdatePackageInfo')
+        UpdatePackageInfo processedUpdatePackageInfo = UpdatePackageInfo.get(updatePackageInfoID)
+
+        if (!processedUpdatePackageInfo) {
+            throw new IllegalStateException("UpdatePackageInfo not found: ${updatePackageInfoID}")
         }
 
         List<Map> normalized = normalizeAll(coverage)
@@ -61,11 +63,6 @@ class KbartCoverageSyncService {
         TitleInstancePackagePlatform processedTipp = TitleInstancePackagePlatform.lock(tipp.id)
         if (!processedTipp) {
             throw new IllegalStateException("TIPP ${tipp.id} not found")
-        }
-
-        UpdatePackageInfo processedUpdatePackageInfo = UpdatePackageInfo.get(updatePackageInfo.id)
-
-        if (!processedUpdatePackageInfo) {throw new IllegalStateException("UpdatePackageInfo ${updatePackageInfo.id} not found")
         }
 
         List<TIPPCoverageStatement> existing = TIPPCoverageStatement.findAllByTipp(processedTipp, [sort: 'id', order: 'asc'])

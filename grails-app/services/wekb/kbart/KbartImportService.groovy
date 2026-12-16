@@ -612,6 +612,7 @@ class KbartImportService {
                         refdataValue = RefdataValue.findByOwnerAndValueIlike(RefdataCategory.findByDesc(RCConstants.COMPONENT_LANGUAGE), lan.toLowerCase())
                     } else {
                         refdataValue = RefdataCategory.lookup(RCConstants.COMPONENT_LANGUAGE, lan)
+                        if (!refdataValue) throw new IllegalArgumentException("Unknown reference value '${lan}' for language")
                     }
                     if (refdataValue) {
                         if (!(tipp.languages && refdataValue in tipp.languages.language)) {
@@ -678,26 +679,31 @@ class KbartImportService {
     }
 
 
-    HashSet<Long> createTippBatch(List<Map> tippMaps, UpdatePackageInfo updatePackageInfo, Long pkgID, Long platformID) {
-        log.debug('createTippBatch: Tipps to create -> '+tippMaps.size())
+    HashSet<Long> createTippBatch(List<Map> rows, Long updateInfoID, Long pkgID, Long platformID, Closure progressCallback = null) {
+        log.debug('createTippBatch: Tipps to create -> '+rows.size())
         HashSet<String> title_IDs = new HashSet<String>()
-        int counterNewTippsToProcess = tippMaps.size()
+        int counterNewTippsToProcess = rows.size()
         HashSet<Long> newtippIdList = new HashSet<Long>()
 
-
-        Package pkg = Package.get(pkgID)
-        Platform platform = Platform.get(platformID)
+        int processed = 0
+        int total = rows.size()
 
         int max = 500
         int idx = 0
         TitleInstancePackagePlatform.withSession { Session sess ->
-            for (int offset = 0; offset < tippMaps.size(); offset += max) {
+            for (int offset = 0; offset < rows.size(); offset += max) {
 
-                List<Map> tippMapsToProcess = tippMaps.subList(offset, Math.min(offset + max, tippMaps.size()))
+                List<Map> tippMapsToProcess = rows.subList(offset, Math.min(offset + max, rows.size()))
                 for (Map tippMap : tippMapsToProcess) {
                     idx++
 
                     long start = System.currentTimeMillis()
+
+                    Package pkg = Package.get(pkgID)
+                    Platform platform = Platform.get(platformID)
+
+                    UpdatePackageInfo updatePackageInfo = UpdatePackageInfo.get(updateInfoID)
+
                     try {
                         String coverageTitleID = tippMap.title_id?.toString()?.trim()
                         if(coverageTitleID in title_IDs){
@@ -842,6 +848,7 @@ class KbartImportService {
                                             refdataValue = RefdataValue.findByOwnerAndValueIlike(RefdataCategory.findByDesc(RCConstants.COMPONENT_LANGUAGE), lan)
                                         } else {
                                             refdataValue = RefdataCategory.lookup(RCConstants.COMPONENT_LANGUAGE, lan)
+                                            if (!refdataValue) throw new IllegalArgumentException("Unknown reference value '${lan}' for language")
                                         }
                                         if (refdataValue) {
                                             if (!(refdataValue.id in langsInTipp)) {
@@ -880,6 +887,9 @@ class KbartImportService {
 
                             log.info("createTippBatch (${idx} of $counterNewTippsToProcess) processed at: ${System.currentTimeMillis() - start} msecs")
                         }
+
+                        processed++
+                        progressCallback?.call(processed, total)
 
                     } catch (Exception e) {
                         log.error("createTippBatch failed for title_id=${tippMap?.title_id}", e)
