@@ -243,7 +243,7 @@ class AutoUpdatePackagesService {
                         }
 
                         if (downloadErrors) {
-                            errorMessage += '\n' + downloadErrors.join('\n')
+                            //errorMessage += '\n' + downloadErrors.join('\n')
                             log.warn(errorMessage)
                         }
                         throw new IOException(errorMessage)
