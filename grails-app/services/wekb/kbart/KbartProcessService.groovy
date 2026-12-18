@@ -88,9 +88,6 @@ class KbartProcessService {
             "listprice_gbp",
             "monograph_parent_collection_title",
             "package_ezb_anchor",
-            "package_isil",
-            "package_isci",
-            "ill_indicator",
             "title_wekb_uuid",
             "package_wekb_uuid"
     ] as Set<String>
@@ -105,53 +102,56 @@ class KbartProcessService {
             'listprice_gbp',
             'monograph_parent_collection_title',
             'package_ezb_anchor',
-            'package_isil',
-            'package_isci',
-            'ill_indicator',
             'title_wekb_uuid',
             'package_wekb_uuid'
     ].toSet().asImmutable()
 
     @NotTransactional
-    void kbartImportManual(Long pkgID, File tsvFile){
-        log.info("Beginn kbartImportManual ${pkgID}")
-        List kbartRows = []
+    void kbartImportManual(Long pkgID, File tsvFile) {
+        log.info("Begin kbartImportManual ${pkgID}")
+
         String lastUpdateURL = ""
-
-        Long updatePackageInfoID = UpdatePackageInfo.withNewTransaction {
-
-            Package processedPkg = Package.get(pkgID)
-
-            if (!processedPkg) {
-                throw new IllegalStateException("Package not found: ${pkgID}")
-            }
-
-            UpdatePackageInfo info = new UpdatePackageInfo(
-                    pkg: processedPkg,
-                    startTime: new Date(),
-                    status: RDStore.UPDATE_STATUS_SUCCESSFUL,
-                    description: "Starting package update.",
-                    onlyRowsWithLastChanged: false,
-                    automaticUpdate: false,
-                    kbartHasWekbFields: false,
-                    updateFromFileUpload: true
-            )
-
-            info.countPreviouslyTippsInWekb = processedPkg.getTippCountWithoutRemoved()
-            info.countNowTippsInWekb = processedPkg.getTippCountWithoutRemoved()
-            info.countCurrentTipps = processedPkg.getCurrentTippCount()
-            info.countDeletedTipps = processedPkg.getDeletedTippCount()
-            info.save(failOnError: true, flush: true)
-
-            info.id as Long
-        }
-
-        UpdatePackageInfo updatePackageInfo
+        Long updatePackageInfoID = null
 
         try {
-            kbartRows = kbartProcess(tsvFile, lastUpdateURL, updatePackageInfoID)
 
-            Long currentStatusId = UpdatePackageInfo.withNewSession {
+            updatePackageInfoID = UpdatePackageInfo.withNewSession {
+
+                UpdatePackageInfo.withNewTransaction {
+                    Package processedPkg = Package.get(pkgID)
+                    if (!processedPkg) {
+                        throw new IllegalStateException("Package not found: ${pkgID}")
+                    }
+
+                    UpdatePackageInfo info = new UpdatePackageInfo(
+                            pkg: processedPkg,
+                            startTime: new Date(),
+                            status: RDStore.UPDATE_STATUS_SUCCESSFUL,
+                            description: "Starting package update.",
+                            onlyRowsWithLastChanged: false,
+                            automaticUpdate: false,
+                            kbartHasWekbFields: false,
+                            updateFromFileUpload: true
+                    )
+
+                    int tippCount = processedPkg.getTippCountWithoutRemoved()
+
+                    info.countPreviouslyTippsInWekb = tippCount
+                    info.countNowTippsInWekb = tippCount
+                    info.countCurrentTipps = processedPkg.getCurrentTippCount()
+                    info.countDeletedTipps = processedPkg.getDeletedTippCount()
+
+                    info.save(failOnError: true, flush: true)
+
+                    log.info("Created manual UpdatePackageInfo: ID=${info.id}, version=${info.version}")
+
+                    return info.id as Long
+                }
+            }
+
+            List kbartRows = kbartProcess(tsvFile, lastUpdateURL, updatePackageInfoID)
+
+            boolean importFailed = UpdatePackageInfo.withNewSession {
 
                 UpdatePackageInfo.withNewTransaction {
 
@@ -161,31 +161,28 @@ class KbartProcessService {
                         throw new IllegalStateException("UpdatePackageInfo not found: ${updatePackageInfoID}")
                     }
 
-                    return info.status?.id
+                    return info.status?.id == RDStore.UPDATE_STATUS_FAILED.id
                 }
             }
 
-            if (currentStatusId == RDStore.UPDATE_STATUS_FAILED.id) {
-
+            if (importFailed) {
                 return
             }
 
-            if (kbartRows.size() > 0) {
-                String fPathSource = '/tmp/wekb/kbartImportTmp'
+            if (kbartRows) {
+
                 String fPathTarget = Holders.grailsApplication.config.getProperty('wekb.kbartImportStorageLocation', String) ?: '/tmp/wekb/kbartImport'
 
-                File folder = new File("${fPathTarget}")
-                if (!folder.exists()) {
-                    folder.mkdirs()
+                File folder = new File(fPathTarget)
+
+                if (!folder.exists() && !folder.mkdirs() && !folder.isDirectory()) {
+                    throw new IOException("Cannot create KBART storage directory: ${fPathTarget}")
                 }
 
-                String packageName = "${pkgID}"
-
-                Path source = new File("${fPathSource}/${packageName}").toPath()
-                Path target = new File("${fPathTarget}/${packageName}").toPath()
+                Path source = tsvFile.toPath()
+                Path target = new File(folder, pkgID.toString()).toPath()
                 Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING)
-
-                updatePackageInfo = kbartImportProcess(kbartRows, pkgID, lastUpdateURL, updatePackageInfoID)
+                kbartImportProcess(kbartRows, pkgID, lastUpdateURL, updatePackageInfoID)
             }
 
             UpdatePackageInfo.withNewSession {
@@ -210,25 +207,23 @@ class KbartProcessService {
             }
 
         } catch (Exception exception) {
-            log.error("Error by kbartImportManual: ${exception.message}")
-
-            exception.printStackTrace()
-
-            UpdatePackageInfo.withNewTransaction {
-
-                UpdatePackageInfo info = UpdatePackageInfo.get(updatePackageInfoID)
-
-                if (!info) {
-                    throw new IllegalStateException("UpdatePackageInfo not found: ${updatePackageInfoID}", exception)
+            log.error("Error by kbartImportManual for package ${pkgID}", exception)
+            if (updatePackageInfoID) {
+                try {
+                    markImportAs("An error occurred while processing the KBART file. More information can be seen in the system log.", updatePackageInfoID, false, lastUpdateURL)
+                } catch (Exception loggingException) {
+                    log.error("Cannot save failure status for UpdatePackageInfo ${updatePackageInfoID}", loggingException)
                 }
-
-                info.status = RDStore.UPDATE_STATUS_FAILED
-                info.endTime = new Date()
-                info.description = "An error occurred while processing the KBART file. More information can be seen in the system log."
-                info.save(failOnError: true, flush: true)
             }
+
+            if (isKbartProcessingInterrupted(exception)) {
+                Thread.currentThread().interrupt()
+                throw exception
+            }
+
+        } finally {
+            log.info("End kbartImportManual ${pkgID}")
         }
-        log.info("End kbartImportManual ${pkgID}")
     }
 
     @NotTransactional
@@ -480,70 +475,51 @@ class KbartProcessService {
 
             updateImportProgress(updateInfoID, beginCreateProgress, PROGRESS_CREATING, 0, newGroups.size())
 
+            Map<String, Long> createdByTitleID = [:]
+            Map<String, String> creationErrors = [:]
+
+            int processedNewTitles = 0
+            int totalNewTitles = newGroups.size()
+
             try {
-                Map<String, Long> createdByTitleID = TitleInstancePackagePlatform.withNewTransaction {
-                    List<Map> oneRowPerTitle = newGroups.values().collect { List<Map> group -> group.first() }
 
-                    Set<Long> newIDs = kbartImportService.createTippBatch(oneRowPerTitle, updateInfoID, pkgID, platformID) { int processed, int total ->
-                        int progress = total > 0 ? beginCreateProgress + (int) Math.floor(processed * (endCreateProgress - beginCreateProgress) / (double) total) : endCreateProgress
+                createTippBatchWithFallback(newGroups, updateInfoID, pkgID, platformID, createdByTitleID, creationErrors) { int completed ->
 
-                        if (progress > lastCreateProgress) {
-                            updateImportProgress(updateInfoID, progress, PROGRESS_CREATING, processed, total)
-                            lastCreateProgress = progress
-                        }
+                    processedNewTitles += completed
+
+                    int progress = totalNewTitles > 0 ? beginCreateProgress + (int) Math.floor(processedNewTitles * (endCreateProgress - beginCreateProgress) / (double) totalNewTitles) : endCreateProgress
+
+                    if (progress > lastCreateProgress) {
+                        updateImportProgress(updateInfoID, progress, PROGRESS_CREATING, processedNewTitles, totalNewTitles)
+                        lastCreateProgress = progress
                     }
-
-                    if (newIDs == null || newIDs.size() != newGroups.size()) {
-                        throw new IllegalStateException(
-                                "TIPP batch creation returned ${newIDs?.size() ?: 0} IDs; " +
-                                        "expected ${newGroups.size()}")
-                    }
-
-                    IdentifierNamespace namespace = IdentiferNamespaceStore.TITLE_ID_NAMESPACE
-                    if (!namespace) throw new IllegalStateException("Identifier namespace 'title_id' was not found")
-
-                    List idPairs = Identifier.executeQuery('''
-                    select distinct ident.tipp.id, ident.value
-                    from Identifier ident
-                    where ident.tipp.id in (:ids) and ident.namespace = :namespace''', [ids: newIDs as List<Long>, namespace: namespace])
-                    Map<String, Long> result = [:]
-                    idPairs.each { pair ->
-                        String idValue = pair[1]?.toString()?.trim()
-                        if (!newGroups.containsKey(idValue) || result.containsKey(idValue)) {
-                            throw new IllegalStateException("Unexpected or duplicate title_id in created TIPP batch: ${idValue}")
-                        }
-                        result[idValue] = pair[0] as Long
-                    }
-                    if (result.keySet() != newGroups.keySet()) {
-                        throw new IllegalStateException("Created TIPP identifiers do not match the requested title_id values")
-                    }
-
-                    result.each { String titleID, Long tippID ->
-                        TitleInstancePackagePlatform tipp = TitleInstancePackagePlatform.get(tippID)
-                        if (!tipp || tipp.pkg?.id != pkgID) {
-                            throw new IllegalStateException("Created TIPP ${tippID} not found in package for title_id=${titleID}")
-                        }
-                        if (tipp.publicationType?.id == RDStore.TIPP_PUBLIC_TYPE_SERIAL.id) {
-                            kbartCoverageSyncService.createOrUpdateCoverageForTipp(tipp, buildCoverageMaps(newGroups[titleID]), updateInfoID, true)
-                        }
-                    }
-                    result
                 }
+
+            } finally {
+
                 seenTippIDs.addAll(createdByTitleID.values())
-                processedRows += newGroups.values().sum { it.size() } as int
-                created += createdByTitleID.size()
-            } catch (Exception e) {
-                failedTitleProcess = true
 
-                newGroups.each { String titleID, List<Map> titleRows ->
-                    importErrors << [titleID: titleID, tippID: null,
-                                     rows: titleRows.collect { Map r ->
-                                         r.rowIndex != null ? (r.rowIndex as Integer) + 1 : (rows.indexOf(r) + 1)
-                                     },
-                                     message: "Title creation failed: See log.",
-                                     typeId: errorTypeIds.failedTitle]
+                created += createdByTitleID.size()
+
+                processedRows += (createdByTitleID.keySet().sum { String titleID -> newGroups[titleID].size()} ?: 0) as int
+
+                if (creationErrors) {
+
+                    failedTitleProcess = true
+
+                    creationErrors.each { String titleID, String errorMessage ->
+
+                        List<Map> titleRows = newGroups[titleID]
+
+                        importErrors << [
+                                titleID: titleID,
+                                tippID : null,
+                                rows   : titleRows.collect { Map r -> r.rowIndex != null ? (r.rowIndex as Integer) + 1 : (rows.indexOf(r) + 1)},
+                                message: errorMessage,
+                                typeId : errorTypeIds.failedTitle
+                        ]
+                    }
                 }
-                log.error('KBART import: TIPP batch creation failed', e)
             }
 
             if (!failedTitleProcess) {
@@ -1178,6 +1154,254 @@ class KbartProcessService {
                 where tipp.status.id in (:statusIds)
                 and tipp.pkg.id = :pkgID''', [pkgID: pkgID, statusIds: statusIds])[0] as int
         }
+    }
+
+    private static boolean isKbartProcessingInterrupted(Throwable e) {
+
+        if (Thread.currentThread().isInterrupted()) {
+            return true
+        }
+
+        Set<Throwable> visited = Collections.newSetFromMap(new IdentityHashMap<Throwable, Boolean>())
+
+        Throwable current = e
+
+        while (current && visited.add(current)) {
+
+            if (current instanceof InterruptedException) {
+
+                return true
+            }
+
+            current = current.cause
+        }
+
+        return false
+    }
+
+    private String buildTippCreationErrorMessage(Throwable exception) {
+
+        List<String> messages = []
+
+        Set<Throwable> visited = Collections.newSetFromMap(
+                new IdentityHashMap<Throwable, Boolean>()
+        )
+
+        Throwable current = exception
+
+        while (current != null && visited.add(current)) {
+
+            String message = current.message?.trim()
+
+            if (message && !messages.contains(message)) {
+                messages.add(message)
+            }
+            current = current.cause
+        }
+
+        return messages ? messages.join('\nCaused by: ') : exception.class.simpleName
+    }
+
+    private Map<String, Long> createTippBatchWithCoverage(Map<String, List<Map>> groups, Long updateInfoID, Long pkgID, Long platformID, Map<String, String> creationErrors) {
+
+        if (!groups) {
+            return [:]
+        }
+
+        return TitleInstancePackagePlatform.withNewSession {
+
+            TitleInstancePackagePlatform.withNewTransaction {
+
+                List<Map> oneRowPerTitle = groups.values().collect {
+                    List<Map> group -> group.first()
+                }
+
+                Set<Long> newIDs = kbartImportService.createTippBatch(oneRowPerTitle, updateInfoID, pkgID, platformID, creationErrors)
+
+                if (newIDs == null || newIDs.size() != groups.size()) {
+                    throw new IllegalStateException("TIPP batch creation returned ${newIDs?.size() ?: 0} IDs; expected ${groups.size()}"
+                    )
+                }
+
+                IdentifierNamespace namespace = IdentiferNamespaceStore.TITLE_ID_NAMESPACE
+
+                if (!namespace) {
+                    throw new IllegalStateException("Identifier namespace 'title_id' was not found")
+                }
+
+                List idPairs = Identifier.executeQuery(
+                        '''
+                    select distinct ident.tipp.id, ident.value
+                    from Identifier ident
+                    where ident.tipp.id in (:ids)
+                    and ident.namespace = :namespace
+                    ''',
+                        [
+                                ids: newIDs as List<Long>,
+                                namespace: namespace
+                        ]
+                )
+
+                Map<String, Long> result = [:]
+
+                idPairs.each { pair ->
+
+                    String idValue = pair[1]?.toString()?.trim()
+
+                    if (!groups.containsKey(idValue) ||
+                            result.containsKey(idValue)) {
+
+                        throw new IllegalStateException("Unexpected or duplicate title_id in created TIPP batch: ${idValue}")
+                    }
+
+                    result[idValue] = pair[0] as Long
+                }
+
+                if (result.keySet() != groups.keySet()) {
+
+                    throw new IllegalStateException(
+                            "Created TIPP identifiers do not match the requested title_id values"
+                    )
+                }
+
+                Long serialTypeID = RDStore.TIPP_PUBLIC_TYPE_SERIAL.id
+
+                result.each { String titleID, Long tippID ->
+
+                    try {
+
+                        TitleInstancePackagePlatform tipp = TitleInstancePackagePlatform.get(tippID)
+
+                        if (!tipp || tipp.pkg?.id != pkgID) {
+
+                            throw new IllegalStateException("Created TIPP ${tippID} not found in package for title_id=${titleID}")
+                        }
+
+                        if (tipp.publicationType?.id == serialTypeID) {
+
+                            kbartCoverageSyncService.createOrUpdateCoverageForTipp(tipp, buildCoverageMaps(groups[titleID]), updateInfoID, true)
+                        }
+
+                    } catch (Exception e) {
+
+                        creationErrors[titleID] = "Coverage creation failed: " + buildTippCreationErrorMessage(e)
+
+                        log.error("KBART import: Coverage creation failed. Package ID=${pkgID}, TIPP ID=${tippID}, title_id=${titleID}", e)
+
+                        throw e
+                    }
+                }
+
+                TitleInstancePackagePlatform.withSession { session ->
+                    session.flush()
+                }
+
+                return result
+            }
+        }
+    }
+
+    private void createTippBatchWithFallback(Map<String, List<Map>> groups, Long updateInfoID, Long pkgID, Long platformID, Map<String, Long> createdByTitleID, Map<String, String> creationErrors, Closure progressCallback = null) {
+
+        if (!groups) {
+            return
+        }
+
+        Map<String, String> batchErrors = [:]
+        Map<String, Long> batchResult
+
+        try {
+
+            batchResult = createTippBatchWithCoverage(groups, updateInfoID, pkgID, platformID, batchErrors)
+
+        } catch (Exception e) {
+
+            if (isKbartProcessingInterrupted(e) || isTechnicalBatchFailure(e)) {
+
+                throw e
+            }
+
+            if (groups.size() == 1) {
+
+                String titleID = groups.keySet().first()
+
+                creationErrors[titleID] = batchErrors[titleID] ?: buildTippCreationErrorMessage(e)
+
+                log.error("KBART import: Title creation permanently failed. Package ID=${pkgID}, title_id=${titleID}", e)
+                progressCallback?.call(1)
+
+                return
+            }
+
+            List<String> titleIDs = groups.keySet().toList()
+
+            int middle = titleIDs.size().intdiv(2)
+
+            Map<String, List<Map>> leftGroups = [:]
+            Map<String, List<Map>> rightGroups = [:]
+
+            titleIDs.subList(0, middle).each { String titleID ->
+                leftGroups[titleID] = groups[titleID]
+            }
+
+            titleIDs.subList(middle, titleIDs.size()).each { String titleID ->
+                rightGroups[titleID] = groups[titleID]
+            }
+
+            log.warn("KBART import: Batch of ${groups.size()} titles failed. Splitting into ${leftGroups.size()} and ${rightGroups.size()} titles.")
+
+            createTippBatchWithFallback(leftGroups, updateInfoID, pkgID, platformID, createdByTitleID, creationErrors, progressCallback)
+
+            createTippBatchWithFallback(rightGroups, updateInfoID, pkgID, platformID, createdByTitleID, creationErrors, progressCallback)
+
+            return
+        }
+
+        createdByTitleID.putAll(batchResult)
+
+        progressCallback?.call(groups.size())
+    }
+
+    private boolean isTechnicalBatchFailure(Throwable exception) {
+
+        Set<Throwable> visited = Collections.newSetFromMap(
+                new IdentityHashMap<Throwable, Boolean>()
+        )
+
+        Throwable current = exception
+
+        while (current != null && visited.add(current)) {
+
+            if (current instanceof org.springframework.dao.DataAccessResourceFailureException ||
+                    current instanceof org.springframework.dao.OptimisticLockingFailureException ||
+                    current instanceof org.springframework.dao.PessimisticLockingFailureException ||
+                    current instanceof org.springframework.dao.QueryTimeoutException ||
+                    current instanceof org.springframework.transaction.CannotCreateTransactionException ||
+                    current instanceof org.hibernate.exception.JDBCConnectionException ||
+                    current instanceof org.hibernate.StaleStateException ||
+                    current instanceof java.sql.SQLTimeoutException) {
+
+                return true
+            }
+
+            if (current instanceof java.sql.SQLException) {
+
+                String sqlState = current.SQLState
+
+                if (sqlState?.startsWith('08') ||
+                        sqlState?.startsWith('40') ||
+                        sqlState?.startsWith('53') ||
+                        sqlState?.startsWith('57') ||
+                        sqlState == '55P03') {
+
+                    return true
+                }
+            }
+
+            current = current.cause
+        }
+
+        return false
     }
 
 }

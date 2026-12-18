@@ -649,69 +649,7 @@ class KbartImportService {
 
 
         // KBART -> language -> language -> languages
-        if (tippMap.containsKey('language')) {
-            if (tipp.languages) {
-                def langIDs = tipp.languages.id.clone()
-                langIDs.each { Long id ->
-                    ComponentLanguage language = ComponentLanguage.get(id)
-                    if (language) {
-                        tipp.removeFromLanguages(language)
-                        language.delete(failOnError: true)
-                    }
-                }
-                if (!tipp.save()) {
-                    log.error("Tipp save error: ")
-                    tipp.errors.allErrors.each {
-                        println it
-                    }
-                }
-                //ComponentLanguage.executeUpdate("delete from ComponentLanguage where tipp = :tipp", [tipp: tipp])
-                result.changedTipp = true
-            }
-            if(tippMap.language) {
-                Set languages = tippMap.language.split(',')
-                languages.each { String lan ->
-                    RefdataValue refdataValue
-                    if (lan.size() == 2) {
-                        refdataValue = RefdataValue.findByOwnerAndValueIlike(RefdataCategory.findByDesc(RCConstants.COMPONENT_LANGUAGE), lan.toLowerCase())
-                    } else {
-                        refdataValue = RefdataCategory.lookup(RCConstants.COMPONENT_LANGUAGE, lan)
-                        if (!refdataValue) throw new IllegalArgumentException("Unknown reference value '${lan}' for language")
-                    }
-                    if (refdataValue) {
-                        if (!(tipp.languages && refdataValue in tipp.languages.language)) {
-                            ComponentLanguage componentLanguage = new ComponentLanguage(tipp: tipp, language: refdataValue)
-                            componentLanguage.save()
-                        }
-                    }
-                }
-
-                if (languages.size() > 0) {
-                    result.changedTipp = true
-                }
-
-                if (!tipp.save()) {
-                    log.error("Tipp save error: ")
-                    tipp.errors.allErrors.each {
-                        println it
-                    }
-                }
-            }
-            //tipp.refresh()
-        } else {
-            if (tipp.languages) {
-                def langIDs = tipp.languages*.id.toList()
-                langIDs.each { Long languageId ->
-                    ComponentLanguage entry = ComponentLanguage.get(languageId)
-                    if (entry) {
-                        tipp.removeFromLanguages(entry)
-                        entry.delete(failOnError: true)
-                    }
-                }
-                tipp.save(failOnError: true)
-                result.changedTipp = true
-            }
-        }
+        result.changedTipp = createOrUpdateLanguagesForTipp(result, tipp, tippMap.language?.toString(), updatePackageInfo)
 
         log.debug("before price section")
         // KBART -> listprice_eur -> prices
@@ -743,11 +681,11 @@ class KbartImportService {
     }
 
 
-    HashSet<Long> createTippBatch(List<Map> rows, Long updateInfoID, Long pkgID, Long platformID, Closure progressCallback = null) {
+    Set<Long> createTippBatch(List<Map> rows, Long updateInfoID, Long pkgID, Long platformID, Map<String, String> creationErrors = [:], Closure progressCallback = null) {
         log.debug('createTippBatch: Tipps to create -> '+rows.size())
         HashSet<String> title_IDs = new HashSet<String>()
         int counterNewTippsToProcess = rows.size()
-        HashSet<Long> newtippIdList = new HashSet<Long>()
+        Set<Long> newTippIDs = new HashSet<Long>()
 
         int processed = 0
         int total = rows.size()
@@ -833,7 +771,7 @@ class KbartImportService {
                                         status: RDStore.UPDATE_STATUS_FAILED,
                                         type: RDStore.UPDATE_TYPE_NEW_TITLE,
                                         updatePackageInfo: updatePackageInfo
-                                ).save()
+                                ).save(failOnError: true)
 
                             } else {
 
@@ -846,24 +784,9 @@ class KbartImportService {
                                         status: RDStore.UPDATE_STATUS_SUCCESSFUL,
                                         type: RDStore.UPDATE_TYPE_NEW_TITLE,
                                         updatePackageInfo: updatePackageInfo
-                                ).save()
+                                ).save(failOnError: true)
 
                                 Map result = [newTipp: true]
-
-                                // KBART -> package_isil -> identifiers['package_isil']
-                                if (tippMap.package_isil) {
-                                    result.changedTipp = createOrUpdateIdentifierForTipp(result, tipp, "package_isil", tippMap.package_isil, 'package_isil', updatePackageInfo)
-                                }
-
-                                // KBART -> package_isci -> identifiers['package_isci']
-                                if (tippMap.package_isci) {
-                                    result.changedTipp = createOrUpdateIdentifierForTipp(result, tipp, "package_isci", tippMap.package_isci, 'package_isci', updatePackageInfo)
-                                }
-
-                                // KBART -> ill_indicator -> identifiers['ill_indicator']
-                                if (tippMap.ill_indicator) {
-                                    result.changedTipp = createOrUpdateIdentifierForTipp(result, tipp, "ill_indicator", tippMap.ill_indicator, 'ill_indicator', updatePackageInfo)
-                                }
 
                                 // KBART -> package_ezb_anchor -> identifiers['package_ezb_anchor']
                                 if (tippMap.package_ezb_anchor) {
@@ -903,27 +826,9 @@ class KbartImportService {
                                 }
 
                                 // KBART -> language -> language -> languages
+                                // KBART -> language -> languages
                                 if (tippMap.language) {
-                                    Set languages = tippMap.language.split(',')
-                                    List<Long> langsInTipp = []
-                                    languages.each { String lan ->
-                                        RefdataValue refdataValue
-                                        if (lan.size() == 2) {
-                                            refdataValue = RefdataValue.findByOwnerAndValueIlike(RefdataCategory.findByDesc(RCConstants.COMPONENT_LANGUAGE), lan)
-                                        } else {
-                                            refdataValue = RefdataCategory.lookup(RCConstants.COMPONENT_LANGUAGE, lan)
-                                            if (!refdataValue) throw new IllegalArgumentException("Unknown reference value '${lan}' for language")
-                                        }
-                                        if (refdataValue) {
-                                            if (!(refdataValue.id in langsInTipp)) {
-                                                ComponentLanguage componentLanguage = new ComponentLanguage(tipp: tipp, language: refdataValue)
-                                                componentLanguage.save()
-                                                langsInTipp << refdataValue.id
-                                            }
-                                        }
-                                    }
-
-                                    tipp.save(failOnError: true)
+                                    result.changedTipp = createOrUpdateLanguagesForTipp(result, tipp, tippMap.language?.toString(), updatePackageInfo)
                                 }
                                 // KBART -> listprice_eur -> prices
                                 if (tippMap.listprice_eur) {
@@ -943,7 +848,7 @@ class KbartImportService {
                                 tipp.lastUpdated = new Date()
                                 tipp = tipp.save(failOnError: true)
 
-                                newtippIdList << tipp.id
+                                newTippIDs << tipp.id
 
                                 if(tippMap.title_id)
                                     title_IDs.add(coverageTitleID)
@@ -956,8 +861,12 @@ class KbartImportService {
                         progressCallback?.call(processed, total)
 
                     } catch (Exception e) {
-                        log.error("createTippBatch failed for title_id=${tippMap?.title_id}", e)
-                        throw e // Niemals Teilfehler als erfolgreichen Import melden.
+                        String titleID = tippMap.title_id?.toString()?.trim()
+
+                        creationErrors[titleID] = buildTippCreationErrorMessage(e)
+
+                        log.error("Title creation failed for title_id=${titleID}", e)
+                        throw e
                     }
 
                     /* if (idx % 250 == 0) {
@@ -970,7 +879,7 @@ class KbartImportService {
             }
         }
 
-        return newtippIdList
+        return newTippIDs
     }
 
     private boolean hasValueChanged(Object oldValue, Object newValue, String type) {
@@ -1001,9 +910,91 @@ class KbartImportService {
             createUpdateTippInfoByTippChange(tipp, update, source, property, oldValue, newValue)
         }
 
-        result.changedTipp = true
-
         return true
     }
+
+    private String buildTippCreationErrorMessage(Throwable exception) {
+
+        List<String> messages = []
+
+        Set<Throwable> visited = Collections.newSetFromMap(new IdentityHashMap<Throwable, Boolean>())
+
+        Throwable current = exception
+
+        while (current != null && visited.add(current)) {
+
+            String message = current.message?.trim()
+
+            if (message && !messages.contains(message)) {
+                messages.add(message)
+            }
+
+            current = current.cause
+        }
+
+        return messages ? messages.join('\nCaused by: ') : exception.class.simpleName
+    }
+
+    boolean createOrUpdateLanguagesForTipp(Map result, TitleInstancePackagePlatform tipp, String languageValue, UpdatePackageInfo updatePackageInfo) {
+
+        Map<Long, RefdataValue> incomingLanguages = [:]
+
+        if (languageValue?.trim()) {
+            languageValue.split(',').each { String value ->
+                String lan = value.trim()
+                if (lan) {
+                    RefdataValue refdataValue
+                    if (lan.size() == 2) {
+                        refdataValue = RefdataValue.findByOwnerAndValueIlike(RefdataCategory.findByDesc(RCConstants.COMPONENT_LANGUAGE), lan)
+                    } else {
+                        refdataValue = RefdataCategory.lookup(RCConstants.COMPONENT_LANGUAGE, lan)
+                    }
+
+                    if (!refdataValue) {
+                        throw new IllegalArgumentException("Unknown reference value '${lan}' for language")
+                    }
+                    incomingLanguages[refdataValue.id as Long] = refdataValue
+                }
+            }
+        }
+
+        List<ComponentLanguage> existingLanguages = tipp.languages?.toList() ?: []
+
+        Set<Long> existingLanguageIDs = existingLanguages.collect {it.language.id as Long} as Set<Long>
+
+        Set<Long> incomingLanguageIDs = incomingLanguages.keySet() as Set<Long>
+
+        // Keine Änderung vorhanden
+        if (existingLanguageIDs == incomingLanguageIDs && existingLanguages.size() == incomingLanguageIDs.size()) {
+            return result.changedTipp == true
+        }
+
+        String oldValue = existingLanguages.collect {it.language.value}.unique().sort().join(', ')
+
+        String newValue = incomingLanguages.values().collect {it.value}.unique().sort().join(', ')
+
+        // Nicht mehr vorhandene Sprachen und Duplikate löschen
+        Set<Long> retainedLanguageIDs = [] as Set<Long>
+
+        existingLanguages.each { ComponentLanguage componentLanguage ->
+            Long languageID = componentLanguage.language.id as Long
+            if (!incomingLanguageIDs.contains(languageID) || !retainedLanguageIDs.add(languageID)) {
+                tipp.removeFromLanguages(componentLanguage)
+                componentLanguage.delete(failOnError: true)
+            }
+        }
+        // Nur fehlende Sprachen neu anlegen
+        incomingLanguages.each { Long languageID, RefdataValue language ->
+            if (!retainedLanguageIDs.contains(languageID)) {
+                ComponentLanguage componentLanguage = new ComponentLanguage(tipp: tipp, language: language)
+                tipp.addToLanguages(componentLanguage)
+                componentLanguage.save(failOnError: true)
+            }
+        }
+
+        return registerTippChange(result, tipp, updatePackageInfo, 'language', 'languages', oldValue ?: null, newValue ?: null)
+    }
+
+
 
 }

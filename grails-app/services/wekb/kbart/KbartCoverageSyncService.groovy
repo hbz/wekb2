@@ -22,7 +22,7 @@ class KbartCoverageSyncService {
     private static final String DEPTH_CATEGORY = RCConstants.TIPPCOVERAGESTATEMENT_COVERAGE_DEPTH
     private static final String ACCESS_TYPE_CATEGORY = RCConstants.TIPP_ACCESS_TYPE
 
-    private static final Set<String> VALID_DEPTHS = ['fulltext', 'selected articles', 'abstracts'] as Set
+    private static final Set<String> VALID_DEPTHS = ['fulltext', 'selected articles', 'abstracts', 'full text'] as Set
 
     private static final Set<String> VALID_ACCESS_TYPES = ['p', 'f', 'free', 'paid'] as Set
 

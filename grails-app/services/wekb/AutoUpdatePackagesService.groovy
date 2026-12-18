@@ -254,7 +254,7 @@ class AutoUpdatePackagesService {
 
                     if (!file) {
 
-                        String errorMessage = 'No valid KBART file found by URL.'
+                        String errorMessage = 'No valid KBART file found by URL. '
 
                         if (lastDownloadError) {
                             errorMessage += lastDownloadError

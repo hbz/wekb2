@@ -168,6 +168,8 @@ class PackageController {
                                 flash.error = errorText
                             } else {
 
+                                final Long pkgID = pkg.id
+                                final String threadName = "kImport${pkgID}"
 
                                 String fPath = '/tmp/wekb/kbartImportTmp'
 
@@ -176,15 +178,11 @@ class PackageController {
                                     folder.mkdirs()
                                 }
 
-                                String packageName = "${pkg.id}"
+                                String packageName = "${pkgID}"
                                 String fileName = folder.absolutePath.concat(File.separator).concat(packageName)
                                 File file = new File(fileName)
 
                                 tsvFile.transferTo(file)
-
-                                final Long pkgID = pkg.id
-                                final String threadName = "kImport${pkgID}"
-
 
                                 Set<Thread> threadSet = Thread.getAllStackTraces().keySet()
                                 Thread[] threadArray = threadSet.toArray(new Thread[threadSet.size()])
