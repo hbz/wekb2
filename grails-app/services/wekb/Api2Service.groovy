@@ -1894,7 +1894,7 @@ class Api2Service {
                 result.prices.add(price)
             }*/
 
-                result.ddcs = RefdataValue.executeQuery("select new map(ddc.value as value, ddc.value_de as value_de, ddc.value_en as value_en) from TitleInstancePackagePlatform tipp join tipp.ddcs ddc where tipp = :obj", [obj: object])
+                result.ddcs =  []
                 /*
             result.ddcs = []
             object.ddcs.each { ddc ->
