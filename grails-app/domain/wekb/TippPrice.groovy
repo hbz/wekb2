@@ -41,7 +41,7 @@ class TippPrice {
     lastUpdated (nullable: true)
     dateCreated (nullable: true)
 
-    tipp(unique: ['tipp', 'priceType', 'currency'])
+    tipp(unique: ['priceType', 'currency'])
   }
 
   @Override

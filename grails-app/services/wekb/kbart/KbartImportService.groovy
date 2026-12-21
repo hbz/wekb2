@@ -431,19 +431,32 @@ class KbartImportService {
             new BigDecimal(entry.price.toString()).toPlainString()
         }.sort().join('; ')
 
-        // Vorhandene Preise entfernen
-        existing.each { TippPrice entry ->
-            tipp.removeFromPrices(entry)
-            entry.delete(failOnError: true)
-        }
+        if (amount == null) {
+            // Vorhandene Preise löschen
+            existing.each { TippPrice entry ->
+                tipp.removeFromPrices(entry)
+                entry.delete(failOnError: true)
+            }
+        } else if (existing) {
+            // Vorhandenen Preis aktualisieren
+            TippPrice existingPrice = existing.first()
+            // Eventuell vorhandene Duplikate entfernen
+            existing.drop(1).each { TippPrice entry ->
+                tipp.removeFromPrices(entry)
+                entry.delete(failOnError: true)
+            }
+            if (existing.size() > 1) {
+                TippPrice.withSession { session ->
+                    session.flush()
+                }
+            }
 
-        // Neuen Preis anlegen
-        if (amount != null) {
-            TippPrice created = new TippPrice(
-                    tipp: tipp,
-                    priceType: type,
-                    currency: currency,
-                    price: amount)
+            existingPrice.price = amount
+            existingPrice.save(failOnError: true)
+
+        } else {
+            // Neuen Preis anlegen
+            TippPrice created = new TippPrice(tipp: tipp, priceType: type, currency: currency, price: amount)
             tipp.addToPrices(created)
             created.save(failOnError: true)
         }
