@@ -2164,7 +2164,6 @@ class Api2Service {
             String coverageQuery = "select tcs_tipp_fk, json_agg(json_build_object(${coverageCols.join(', ')})) as cov from tippcoverage_statement where tcs_tipp_fk = any(:ids) group by tcs_tipp_fk",
             identifierQuery = "select id_tipp_fk, json_agg(json_build_object(${identifierCols.join(', ')})) as ids from identifier join identifier_namespace on id_namespace_fk = idns_id where id_tipp_fk = any(:ids) group by id_tipp_fk",
             priceQuery = "select tp_tipp_fk, json_agg(json_build_object(${priceCols.join(', ')})) as prices from tipp_price where tp_tipp_fk = any(:ids) group by tp_tipp_fk",
-            ddcQuery = "select tipp_fk, json_agg(json_build_object(${ddcCols.join(', ')})) as ddcs from refdata_value join tipp_dewey_decimal_classification on rdv_id = ddc_rv_fk where tipp_fk = any(:ids) group by tipp_fk",
             languageQuery = "select cl_tipp_fk, json_agg(json_build_object(${languageCols.join(', ')})) as lang from refdata_value join component_language on rdv_id = cl_rv_fk where cl_tipp_fk = any(:ids) group by cl_tipp_fk",
             curatoryGroupQuery = "select cgp_pkg_fk, json_agg(json_build_object(${curatoryGroupFields.join(', ')})) as cg from curatory_group join curatory_group_package on cgp_curatory_group_fk = cg_id where cgp_pkg_fk = any(:pkgIds) group by cgp_pkg_fk"
 
@@ -2177,7 +2176,7 @@ class Api2Service {
             Map<String, Map> coverageMap = sql.rows(coverageQuery, tippIdParams).collectEntries { GroovyRowResult row -> [row['tcs_tipp_fk'], slurper.parseText(row['cov'].toString())] }
             Map<String, Map> identifierMap = sql.rows(identifierQuery, tippIdParams).collectEntries { GroovyRowResult row -> [row['id_tipp_fk'], slurper.parseText(row['ids'].toString())] }
             Map<String, Map> priceMap = sql.rows(priceQuery, tippIdParams).collectEntries { GroovyRowResult row -> [row['tp_tipp_fk'], slurper.parseText(row['prices'].toString())] }
-            Map<String, Map> ddcMap = sql.rows(ddcQuery, tippIdParams).collectEntries { GroovyRowResult row -> [row['tipp_fk'], slurper.parseText(row['ddcs'].toString())] }
+            Map<String, Map> ddcMap = [:]
             Map<String, Map> langMap = sql.rows(languageQuery, tippIdParams).collectEntries { GroovyRowResult row -> [row['cl_tipp_fk'], slurper.parseText(row['lang'].toString())] }
             Map<String, Map> curatoryGroupMap = sql.rows(curatoryGroupQuery, tippPkgParams).collectEntries { GroovyRowResult row -> [row['cgp_pkg_fk'], slurper.parseText(row['cg'].toString())] }
 
