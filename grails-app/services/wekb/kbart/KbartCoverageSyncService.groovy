@@ -345,7 +345,7 @@ class KbartCoverageSyncService {
 
         RefdataValue result = RefdataCategory.lookup(DEPTH_CATEGORY, canonical)
 
-        if (!result && canonical == 'fulltext') {
+        if (!result && canonical.replace(' ', '') == 'fulltext') {
             result = RefdataCategory.lookup(DEPTH_CATEGORY, 'Fulltext')
         }
 
